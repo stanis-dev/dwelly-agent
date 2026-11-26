@@ -8,10 +8,13 @@ Two apps in one pnpm workspace:
 ```sh
 pnpm install
 cp .env.example .env
-pnpm dev          # API, http://localhost:3000/health
-pnpm dev:web      # UI,  http://localhost:3002
+pnpm dev          # API and UI together; open http://localhost:3002
+pnpm dev:api      # API only, http://localhost:3000/health
+pnpm dev:web      # UI only
 pnpm test
 pnpm typecheck    # API and UI
 ```
 
 Delete `data/agent.db` to start the database fresh.
+
+The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/agent/model.ts`).

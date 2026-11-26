@@ -6,10 +6,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env src/server.ts",
+    "dev": "concurrently -k -n api,web -c blue,green \"pnpm:dev:api\" \"pnpm:dev:web\"",
+    "dev:api": "node --watch --env-file-if-exists=.env src/server.ts",
     "dev:web": "pnpm --filter web dev",
     "start": "node --env-file-if-exists=.env src/server.ts",
-    "hi": "node --env-file-if-exists=.env src/hi.ts",
     "test": "vitest run",
     "typecheck": "tsc && pnpm --filter web typecheck"
   },
@@ -32,6 +32,7 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.2",
+    "concurrently": "^10.0.7",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
