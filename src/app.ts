@@ -7,9 +7,10 @@ import {
     validateUIMessages,
 } from "ai";
 import { sql } from "drizzle-orm";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { reply } from "./agent/reply.ts";
-import type { Db } from "./db.ts";
+import { getRun, listRuns } from "./agent/trace.ts";
+import type { Db } from "./db/client.ts";
 
 export function createApp(db: Db) {
     const app = express();
@@ -21,12 +22,35 @@ export function createApp(db: Db) {
     });
 
     app.post("/chat", async (req, res) => {
+        const chatId = z.string().parse(req.body?.id);
         const messages = await validateUIMessages({ messages: req.body?.messages });
-        const result = await reply(messages);
+        // When the browser goes away mid-reply, stop the model; the run then ends as "aborted".
+        const abort = new AbortController();
+        res.on("close", () => {
+            if (!res.writableFinished) abort.abort();
+        });
+        const { runId, result } = await reply(db, { chatId, messages, abortSignal: abort.signal });
         await pipeUIMessageStreamToResponse({
             response: res,
-            stream: toUIMessageStream({ stream: result.stream }),
+            // The reply carries its runId, so the chat can link to the trace.
+            stream: toUIMessageStream({
+                stream: result.stream,
+                messageMetadata: ({ part }) => (part.type === "start" ? { runId } : undefined),
+            }),
         });
+    });
+
+    app.get("/runs", (_req, res) => {
+        res.json(listRuns(db));
+    });
+
+    app.get("/runs/:id", (req, res) => {
+        const run = getRun(db, req.params.id);
+        if (!run) {
+            res.status(404).json({ error: "no such run" });
+            return;
+        }
+        res.json(run);
     });
 
     const onError: ErrorRequestHandler = (err, _req, res, _next) => {

@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../src/app.ts";
-import { openDb } from "../src/db.ts";
+import { openDb } from "../src/db/client.ts";
 
 let server: Server;
 let base: string;

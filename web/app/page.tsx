@@ -24,7 +24,10 @@ import {
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 
-const textOf = (message: UIMessage) =>
+// The server stamps each reply with the id of the run that produced it.
+type ChatMessage = UIMessage<{ runId: string }>;
+
+const textOf = (message: ChatMessage) =>
     message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
 
 // One muted line per tool call: name, input, then the output once it arrives.
@@ -44,7 +47,7 @@ function ToolCall({ part }: { part: ToolUIPart | DynamicToolUIPart }) {
 
 // useChat() posts to /api/chat; next.config.ts passes that on to the Express server.
 export default function Chat() {
-    const { messages, sendMessage, status, error } = useChat();
+    const { messages, sendMessage, status, error } = useChat<ChatMessage>();
     const [input, setInput] = useState("");
     const busy = status === "submitted" || status === "streaming";
 
@@ -96,6 +99,15 @@ export default function Chat() {
                                                         return <ToolCall key={j} part={part} />;
                                                     return null;
                                                 })}
+                                                {message.metadata?.runId && (
+                                                    <a
+                                                        href={`/runs/${message.metadata.runId}`}
+                                                        target="_blank"
+                                                        className="text-xs text-muted-foreground underline"
+                                                    >
+                                                        trace
+                                                    </a>
+                                                )}
                                             </MessageContent>
                                         </Message>
                                     )}

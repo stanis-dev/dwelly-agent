@@ -1,0 +1,136 @@
+import { createHash, randomUUID } from "node:crypto";
+import type {
+    ModelMessage,
+    StepResult,
+    ToolExecutionEndEvent,
+    ToolExecutionStartEvent,
+    ToolSet,
+} from "ai";
+import { asc, count, desc, eq, getTableColumns } from "drizzle-orm";
+import type { Db } from "../db/client.ts";
+import { runs, steps } from "../db/schema.ts";
+
+export const promptVersion = (prompt: string) =>
+    createHash("sha256").update(prompt).digest("hex").slice(0, 8);
+
+// Records one /chat call as a run, plus a row for each model call and tool call in it.
+// reply.ts feeds it from streamText's callbacks.
+export function startRun(db: Db, run: { chatId: string; model: string; system: string }) {
+    const runId = randomUUID();
+    db.insert(runs)
+        .values({
+            id: runId,
+            chatId: run.chatId,
+            model: run.model,
+            promptVersion: promptVersion(run.system),
+            startedAt: new Date(),
+        })
+        .run();
+
+    let modelStartedAt = Date.now();
+    let modelInput: ModelMessage[] = [];
+    const toolStartedAt = new Map<string, number>();
+
+    const end = (fields: Partial<typeof runs.$inferInsert>) =>
+        db
+            .update(runs)
+            .set({ endedAt: new Date(), ...fields })
+            .where(eq(runs.id, runId))
+            .run();
+
+    return {
+        runId,
+
+        modelStarted(messages: ModelMessage[]) {
+            modelStartedAt = Date.now();
+            modelInput = messages;
+        },
+
+        modelEnded(step: StepResult<ToolSet>) {
+            db.insert(steps)
+                .values({
+                    runId,
+                    kind: "model",
+                    name: step.model.modelId,
+                    input: modelInput,
+                    output: {
+                        text: step.text,
+                        toolCalls: step.toolCalls.map(call => ({
+                            tool: call.toolName,
+                            input: call.input,
+                        })),
+                    },
+                    finishReason: step.finishReason,
+                    startedAt: new Date(modelStartedAt),
+                    durationMs: Date.now() - modelStartedAt,
+                    inputTokens: step.usage.inputTokens,
+                    outputTokens: step.usage.outputTokens,
+                })
+                .run();
+        },
+
+        toolStarted(event: ToolExecutionStartEvent) {
+            toolStartedAt.set(event.toolCall.toolCallId, Date.now());
+        },
+
+        toolEnded(event: ToolExecutionEndEvent) {
+            const result = event.toolOutput;
+            db.insert(steps)
+                .values({
+                    runId,
+                    kind: "tool",
+                    name: event.toolCall.toolName,
+                    input: event.toolCall.input,
+                    output: result.type === "tool-result" ? result.output : null,
+                    error: result.type === "tool-error" ? String(result.error) : null,
+                    startedAt: new Date(toolStartedAt.get(event.toolCall.toolCallId) ?? Date.now()),
+                    durationMs: Math.round(event.toolExecutionMs),
+                })
+                .run();
+        },
+
+        // A run that still wants to call tools after its last allowed step hit the step limit.
+        ended(finishReason: string, usage: { inputTokens?: number; outputTokens?: number }) {
+            end({
+                outcome: finishReason === "tool-calls" ? "step-limit" : "answered",
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+            });
+        },
+
+        aborted() {
+            end({ outcome: "aborted" });
+        },
+
+        failed(error: unknown) {
+            end({
+                outcome: "error",
+                error: error instanceof Error ? error.message : String(error),
+            });
+        },
+    };
+}
+
+// Latest runs first, each with its number of steps.
+export function listRuns(db: Db, limit = 50) {
+    return db
+        .select({ ...getTableColumns(runs), steps: count(steps.id) })
+        .from(runs)
+        .leftJoin(steps, eq(steps.runId, runs.id))
+        .groupBy(runs.id)
+        .orderBy(desc(runs.startedAt))
+        .limit(limit)
+        .all();
+}
+
+export function getRun(db: Db, runId: string) {
+    const run = db.select().from(runs).where(eq(runs.id, runId)).get();
+    if (!run) return undefined;
+    const runSteps = db
+        .select()
+        .from(steps)
+        .where(eq(steps.runId, runId))
+        .orderBy(asc(steps.startedAt), asc(steps.id))
+        .all();
+    return { ...run, steps: runSteps };
+}

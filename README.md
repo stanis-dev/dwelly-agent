@@ -13,8 +13,11 @@ pnpm dev:api      # API only, http://localhost:3000/health
 pnpm dev:web      # UI only
 pnpm test
 pnpm typecheck    # API and UI
+pnpm db:generate  # after editing src/db/schema.ts; the API applies new migrations when it starts
 ```
 
 Delete `data/agent.db` to start the database fresh.
 
 The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/agent/model.ts`).
+
+Every chat reply is traced: open http://localhost:3002/runs, or the "trace" link under a reply.
