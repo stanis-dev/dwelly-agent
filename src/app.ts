@@ -2,7 +2,6 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import {
     pipeUIMessageStreamToResponse,
-    toUIMessageStream,
     TypeValidationError,
     validateUIMessages,
 } from "ai";
@@ -29,15 +28,8 @@ export function createApp(db: Db) {
         res.on("close", () => {
             if (!res.writableFinished) abort.abort();
         });
-        const { runId, result } = await reply(db, { chatId, messages, abortSignal: abort.signal });
-        await pipeUIMessageStreamToResponse({
-            response: res,
-            // The reply carries its runId, so the chat can link to the trace.
-            stream: toUIMessageStream({
-                stream: result.stream,
-                messageMetadata: ({ part }) => (part.type === "start" ? { runId } : undefined),
-            }),
-        });
+        const { stream } = await reply(db, { chatId, messages, abortSignal: abort.signal });
+        await pipeUIMessageStreamToResponse({ response: res, stream });
     });
 
     app.get("/runs", (_req, res) => {

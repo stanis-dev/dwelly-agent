@@ -24,8 +24,9 @@ import {
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 
-// The server stamps each reply with the id of the run that produced it.
-type ChatMessage = UIMessage<{ runId: string }>;
+// The server stamps each reply with the run that produced it, and the message guard's category if it flagged
+// the question (see ReplyMetadata in src/agent/reply.ts).
+type ChatMessage = UIMessage<{ runId: string; flagged?: string }>;
 
 const textOf = (message: ChatMessage) =>
     message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
@@ -37,7 +38,9 @@ function ToolCall({ part }: { part: ToolUIPart | DynamicToolUIPart }) {
             ? JSON.stringify(part.output)
             : part.state === "output-error"
               ? `error: ${part.errorText}`
-              : "…";
+              : part.state === "output-denied"
+                ? `denied: ${part.approval.reason ?? "no reason given"}`
+                : "…";
     return (
         <p className="font-mono text-xs text-muted-foreground wrap-break-word">
             {getToolName(part)}({JSON.stringify(part.input)}) → {result}
@@ -99,6 +102,11 @@ export default function Chat() {
                                                         return <ToolCall key={j} part={part} />;
                                                     return null;
                                                 })}
+                                                {message.metadata?.flagged && (
+                                                    <p className="text-xs text-destructive">
+                                                        flagged: {message.metadata.flagged}
+                                                    </p>
+                                                )}
                                                 {message.metadata?.runId && (
                                                     <a
                                                         href={`/runs/${message.metadata.runId}`}

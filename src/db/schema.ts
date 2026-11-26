@@ -9,7 +9,7 @@ export const runs = sqliteTable("runs", {
     promptVersion: text("prompt_version").notNull(),
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
-    outcome: text({ enum: ["answered", "step-limit", "aborted", "error"] }),
+    outcome: text({ enum: ["answered", "flagged", "step-limit", "aborted", "error"] }),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     error: text(),
@@ -21,8 +21,8 @@ export const steps = sqliteTable("steps", {
     runId: text("run_id")
         .notNull()
         .references(() => runs.id),
-    kind: text({ enum: ["model", "tool"] }).notNull(),
-    // Model id for model steps, tool name for tool steps.
+    kind: text({ enum: ["model", "tool", "guard"] }).notNull(),
+    // Model id for model steps, tool name for tool steps, rule name for guard steps.
     name: text().notNull(),
     input: text({ mode: "json" }),
     output: text({ mode: "json" }),

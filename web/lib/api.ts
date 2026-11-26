@@ -9,7 +9,7 @@ export type Run = {
     promptVersion: string;
     startedAt: string;
     endedAt: string | null;
-    outcome: "answered" | "step-limit" | "aborted" | "error" | null;
+    outcome: "answered" | "flagged" | "step-limit" | "aborted" | "error" | null;
     inputTokens: number | null;
     outputTokens: number | null;
     error: string | null;
@@ -47,5 +47,6 @@ export const outcomeColour: Record<NonNullable<Run["outcome"]>, string> = {
     answered: "text-muted-foreground",
     "step-limit": "text-amber-600 dark:text-amber-400",
     aborted: "text-amber-600 dark:text-amber-400",
+    flagged: "text-destructive",
     error: "text-destructive",
 };

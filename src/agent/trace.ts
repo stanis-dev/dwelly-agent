@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type {
+    LanguageModelUsage,
     ModelMessage,
     StepResult,
+    ToolApprovalStatus,
     ToolExecutionEndEvent,
     ToolExecutionStartEvent,
     ToolSet,
@@ -9,6 +11,7 @@ import type {
 import { asc, count, desc, eq, getTableColumns } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { runs, steps } from "../db/schema.ts";
+import type { MessageVerdict } from "./message-guard.ts";
 
 export const promptVersion = (prompt: string) =>
     createHash("sha256").update(prompt).digest("hex").slice(0, 8);
@@ -87,6 +90,45 @@ export function startRun(db: Db, run: { chatId: string; model: string; system: s
                     durationMs: Math.round(event.toolExecutionMs),
                 })
                 .run();
+        },
+
+        messageScreened(text: string, verdict: MessageVerdict, startedAt: number, usage: LanguageModelUsage) {
+            db.insert(steps)
+                .values({
+                    runId,
+                    kind: "guard",
+                    name: "messageGuard",
+                    input: { text },
+                    output: verdict,
+                    error: verdict.flagged ? verdict.reason : null,
+                    startedAt: new Date(startedAt),
+                    durationMs: Date.now() - startedAt,
+                    inputTokens: usage.inputTokens,
+                    outputTokens: usage.outputTokens,
+                })
+                .run();
+        },
+
+        flagged() {
+            end({ outcome: "flagged" });
+        },
+
+        // Records a guard's verdict on one tool call and hands the verdict back to streamText.
+        guarded(rule: string, input: unknown, verdict: ToolApprovalStatus) {
+            const denied = typeof verdict === "object" && verdict.type === "denied";
+            db.insert(steps)
+                .values({
+                    runId,
+                    kind: "guard",
+                    name: rule,
+                    input,
+                    output: denied ? "denied" : "allowed",
+                    error: denied ? (verdict.reason ?? null) : null,
+                    startedAt: new Date(),
+                    durationMs: 0,
+                })
+                .run();
+            return verdict;
         },
 
         // A run that still wants to call tools after its last allowed step hit the step limit.
