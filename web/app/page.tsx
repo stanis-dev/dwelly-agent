@@ -61,7 +61,7 @@ export default function Chat() {
     }
 
     return (
-        <main className="mx-auto flex h-dvh max-w-3xl flex-col gap-3 p-4">
+        <main className="mx-auto flex h-full max-w-3xl flex-col gap-3 p-4">
             <MessageScrollerProvider autoScroll>
                 <MessageScroller className="flex-1">
                     <MessageScrollerViewport>

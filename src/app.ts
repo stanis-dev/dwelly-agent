@@ -1,15 +1,13 @@
 import express from "express";
 import type { ErrorRequestHandler } from "express";
-import {
-    pipeUIMessageStreamToResponse,
-    TypeValidationError,
-    validateUIMessages,
-} from "ai";
+import { pipeUIMessageStreamToResponse, TypeValidationError, validateUIMessages } from "ai";
 import { sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { reply } from "./agent/reply.ts";
 import { getRun, listRuns } from "./agent/trace.ts";
 import type { Db } from "./db/client.ts";
+import { cases } from "./evals/cases.ts";
+import { runCase } from "./evals/run.ts";
 
 export function createApp(db: Db) {
     const app = express();
@@ -43,6 +41,26 @@ export function createApp(db: Db) {
             return;
         }
         res.json(run);
+    });
+
+    app.get("/evals", (_req, res) => {
+        res.json(
+            cases.map(c => ({
+                id: c.id,
+                name: c.name,
+                message: c.message,
+                expectations: c.expectations.map(e => e.name),
+            }))
+        );
+    });
+
+    app.post("/evals/:id/run", async (req, res) => {
+        const evalCase = cases.find(c => c.id === req.params.id);
+        if (!evalCase) {
+            res.status(404).json({ error: "no such eval case" });
+            return;
+        }
+        res.json(await runCase(db, evalCase));
     });
 
     const onError: ErrorRequestHandler = (err, _req, res, _next) => {

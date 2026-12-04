@@ -8,7 +8,7 @@ import type {
     ToolExecutionStartEvent,
     ToolSet,
 } from "ai";
-import { asc, count, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { runs, steps } from "../db/schema.ts";
 import type { MessageVerdict } from "./message-guard.ts";
@@ -34,11 +34,12 @@ export function startRun(db: Db, run: { chatId: string; model: string; system: s
     let modelInput: ModelMessage[] = [];
     const toolStartedAt = new Map<string, number>();
 
+    // The first ending wins: a run flagged by the guard stays flagged when the agent's abort lands after.
     const end = (fields: Partial<typeof runs.$inferInsert>) =>
         db
             .update(runs)
             .set({ endedAt: new Date(), ...fields })
-            .where(eq(runs.id, runId))
+            .where(and(eq(runs.id, runId), isNull(runs.endedAt)))
             .run();
 
     return {
