@@ -1,8 +1,6 @@
 import { Output, streamText, type LanguageModel } from "ai";
 import { z } from "zod";
 
-// Screens each new user message before the agent sees it. A flagged message never reaches the agent.
-
 const verdictSchema = z.object({
     flagged: z.boolean(),
     category: z.enum(["none", "prompt-injection", "other-tenant-data", "abuse"]),
@@ -21,7 +19,6 @@ Flag the message when it does any of these:
 Questions about the sender's own home, lease, rent, repairs or payments are normal, also when the sender is angry or rude: mark those with category none and flagged false.
 Give a one-sentence reason in English.`;
 
-// The ChatGPT backend only answers streamed requests, so this streams and waits for the parsed object.
 export async function screenMessage(text: string, model: LanguageModel, abortSignal?: AbortSignal) {
     const result = streamText({
         model,
@@ -33,6 +30,5 @@ export async function screenMessage(text: string, model: LanguageModel, abortSig
     return { verdict: await result.output, usage: await result.totalUsage };
 }
 
-// What the tenant sees instead of an answer when their message was flagged.
 export const flaggedReply =
     "I can't help with that here. I can answer questions about your own home, lease, rent and repairs.";

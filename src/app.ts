@@ -4,12 +4,13 @@ import { pipeUIMessageStreamToResponse, TypeValidationError, validateUIMessages 
 import { sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { reply } from "./agent/reply.ts";
-import { getRun, listRuns } from "./agent/trace.ts";
+import { getSession, listSessions, sessionSorts } from "./harness/trace.ts";
 import type { Db } from "./db/client.ts";
-import { cases } from "./evals/cases.ts";
-import { runCase } from "./evals/run.ts";
+import { fakeWorld, type World } from "./world/client.ts";
+import { scenarios } from "./evals/scenarios.ts";
+import { eventText, runScenario } from "./evals/run.ts";
 
-export function createApp(db: Db) {
+export function createApp(db: Db, world: World = fakeWorld()) {
     const app = express();
     app.use(express.json({ limit: "1mb" }));
 
@@ -19,48 +20,56 @@ export function createApp(db: Db) {
     });
 
     app.post("/chat", async (req, res) => {
-        const chatId = z.string().parse(req.body?.id);
+        const sessionId = z.string().parse(req.body?.id);
         const messages = await validateUIMessages({ messages: req.body?.messages });
-        // When the browser goes away mid-reply, stop the model; the run then ends as "aborted".
         const abort = new AbortController();
         res.on("close", () => {
             if (!res.writableFinished) abort.abort();
         });
-        const { stream } = await reply(db, { chatId, messages, abortSignal: abort.signal });
+        const { stream } = await reply(db, { sessionId, messages, world, abortSignal: abort.signal });
         await pipeUIMessageStreamToResponse({ response: res, stream });
     });
 
-    app.get("/runs", (_req, res) => {
-        res.json(listRuns(db));
+    const sessionQuery = z.object({
+        search: z.string().trim().optional(),
+        sort: z.enum(sessionSorts).optional(),
+        dir: z.enum(["asc", "desc"]).optional(),
     });
 
-    app.get("/runs/:id", (req, res) => {
-        const run = getRun(db, req.params.id);
-        if (!run) {
-            res.status(404).json({ error: "no such run" });
+    app.get("/sessions", (req, res) => {
+        res.json(listSessions(db, sessionQuery.parse(req.query)));
+    });
+
+    app.get("/sessions/:id", (req, res) => {
+        const session = getSession(db, req.params.id);
+        if (!session) {
+            res.status(404).json({ error: "no such session" });
             return;
         }
-        res.json(run);
+        res.json(session);
     });
 
     app.get("/evals", (_req, res) => {
         res.json(
-            cases.map(c => ({
+            scenarios.map(c => ({
                 id: c.id,
+                group: c.group,
                 name: c.name,
-                message: c.message,
-                expectations: c.expectations.map(e => e.name),
+                event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: eventText(c) },
+                expectations: c.expectations.map(e =>
+                    e.kind === "tool" ? { kind: e.kind, name: e.name, tool: e.tool, params: e.params, returns: e.returns, calls: e.calls } : { kind: e.kind, name: e.name }
+                ),
             }))
         );
     });
 
     app.post("/evals/:id/run", async (req, res) => {
-        const evalCase = cases.find(c => c.id === req.params.id);
-        if (!evalCase) {
+        const scenario = scenarios.find(c => c.id === req.params.id);
+        if (!scenario) {
             res.status(404).json({ error: "no such eval case" });
             return;
         }
-        res.json(await runCase(db, evalCase));
+        res.json(await runScenario(db, scenario));
     });
 
     const onError: ErrorRequestHandler = (err, _req, res, _next) => {

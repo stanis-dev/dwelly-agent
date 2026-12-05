@@ -1,10 +1,5 @@
 import type { ModelMessage, ToolApprovalStatus } from "ai";
 
-// Guards are business rules checked in code before a tool runs. reply.ts hooks them into streamText's
-// toolApproval. A denied call never runs: the model gets the reason instead of a result and answers around it.
-
-// Rule: one chat, one tenant. Once lookupTenant has found a tenant in this chat, lookups for any other
-// email are denied, so nobody can fish for other tenants' data by trying emails.
 export function oneTenantPerChat(email: string, messages: ModelMessage[]): ToolApprovalStatus {
     const found = tenantsFound(messages);
     if (found.length === 0 || found.includes(email.toLowerCase())) return "not-applicable";
@@ -14,8 +9,6 @@ export function oneTenantPerChat(email: string, messages: ModelMessage[]): ToolA
     };
 }
 
-// Emails that earlier lookupTenant calls in these messages found a tenant for.
-// The history comes from the browser for now; once chats live in the database (case state), read it there.
 function tenantsFound(messages: ModelMessage[]): string[] {
     const emailByCall = new Map<string, string>();
     const found: string[] = [];

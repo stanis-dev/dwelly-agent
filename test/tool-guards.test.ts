@@ -3,11 +3,10 @@ import type { ModelMessage, UIMessage } from "ai";
 import { describe, expect, test } from "vitest";
 import { oneTenantPerChat } from "../src/agent/tool-guards.ts";
 import { reply } from "../src/agent/reply.ts";
-import { getRun } from "../src/agent/trace.ts";
+import { getTurn } from "../src/harness/trace.ts";
 import { openDb } from "../src/db/client.ts";
 import { guardSays, readText, scriptedModel } from "./scripted-model.ts";
 
-// The model messages an earlier lookupTenant call leaves behind.
 const lookedUp = (email: string, found: JSONValue): ModelMessage[] => [
     { role: "assistant", content: [{ type: "tool-call", toolCallId: "c0", toolName: "lookupTenant", input: { email } }] },
     {
@@ -62,16 +61,15 @@ test("a denied lookup never runs, and the model hears why", async () => {
         { text: "I can only help with your own tenancy in this chat." },
     ]);
 
-    const { runId, stream } = await reply(db, { chatId: "c1", messages: history, model, guardModel: guardSays(false) });
+    const { turnId, stream } = await reply(db, { sessionId: "c1", messages: history, model, guardModel: guardSays(false) });
     expect(await readText(stream)).toBe("I can only help with your own tenancy in this chat.");
 
-    const run = getRun(db, runId);
-    expect(run?.steps.map(step => [step.kind, step.name, step.output])).toEqual([
+    const turn = getTurn(db, turnId);
+    expect(turn?.steps.map(step => [step.kind, step.name, step.output])).toEqual([
         ["guard", "messageGuard", expect.anything()],
         ["model", "mock-model-id", expect.anything()],
         ["guard", "oneTenantPerChat", "denied"],
         ["model", "mock-model-id", expect.anything()],
     ]);
-    // The second model call carries the denial reason in place of a tool result.
     expect(JSON.stringify(prompts[1])).toContain("This chat already belongs to ana@example.com");
 });
