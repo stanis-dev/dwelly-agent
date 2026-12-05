@@ -10,4 +10,4 @@ const openai = createOpenAI({
     fetch: transport.fetch,
 });
 
-export const model = openai.responses(process.env.MODEL ?? "gpt-6-luna");
+export const streamOnlyModel = openai.responses(process.env.MODEL ?? "gpt-6-luna");

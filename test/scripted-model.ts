@@ -6,11 +6,8 @@ const usage = (input: number, output: number) => ({
     outputTokens: { total: output, text: output, reasoning: 0 },
 });
 
-// What the fake model says on one call: call a tool, or answer with text.
 export type Answer = { tool: string; input: object } | { text: string };
 
-// A fake model that plays one scripted answer per call and keeps the prompts it was sent.
-// delayMs makes each answer start late, like a slow model.
 export function scriptedModel(answers: Answer[], delayMs = 0) {
     const prompts: LanguageModelV4CallOptions["prompt"][] = [];
     const model = new MockLanguageModelV4({
@@ -36,11 +33,9 @@ export function scriptedModel(answers: Answer[], delayMs = 0) {
     return { model, prompts };
 }
 
-// A fake message guard that returns this verdict.
 export const guardSays = (flagged: boolean, category = "none", reason = "Scripted verdict.", delayMs = 0) =>
     scriptedModel([{ text: JSON.stringify({ flagged, category, reason }) }], delayMs).model;
 
-// The text a reply's UI message stream carries.
 export async function readText(stream: ReadableStream<{ type: string; delta?: string }>) {
     let text = "";
     for await (const chunk of stream) if (chunk.type === "text-delta") text += chunk.delta;

@@ -6,7 +6,6 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
 const migrationsFolder = join(import.meta.dirname, "../../drizzle");
 
-// Opens the database and brings its tables up to date with drizzle/.
 export function openDb(path = process.env.DB_PATH ?? "data/agent.db") {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     const sqlite = new Database(path);
