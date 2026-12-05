@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { api, clock, outcomeColour, runMs, tokens, type Run } from "@/lib/api";
+import { api, clock, tokens, type Run } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export default async function Runs() {
-    const runs = (await api<(Run & { steps: number })[]>("/runs")) ?? [];
+    const runs = (await api<Run[]>("/runs")) ?? [];
 
     return (
         <main className="mx-auto max-w-5xl p-4">
@@ -14,13 +14,9 @@ export default async function Runs() {
                 <thead className="text-xs text-muted-foreground">
                     <tr className="*:py-2 *:pr-4 *:font-normal">
                         <th>Started</th>
-                        <th>Outcome</th>
-                        <th>Steps</th>
-                        <th>Time</th>
                         <th>Tokens</th>
                         <th>Model</th>
                         <th>Prompt</th>
-                        <th>Chat</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -31,13 +27,9 @@ export default async function Runs() {
                                     {clock(run.startedAt)}
                                 </Link>
                             </td>
-                            <td className={run.outcome ? outcomeColour[run.outcome] : ""}>{run.outcome ?? "running"}</td>
-                            <td>{run.steps}</td>
-                            <td>{runMs(run) == null ? "" : `${runMs(run)} ms`}</td>
                             <td>{tokens(run.inputTokens, run.outputTokens)}</td>
                             <td className="font-mono text-xs">{run.model}</td>
                             <td className="font-mono text-xs">{run.promptVersion}</td>
-                            <td className="font-mono text-xs">{run.chatId.slice(0, 8)}</td>
                         </tr>
                     ))}
                 </tbody>

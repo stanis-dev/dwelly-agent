@@ -8,7 +8,7 @@ import type {
     ToolExecutionStartEvent,
     ToolSet,
 } from "ai";
-import { and, asc, count, desc, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notLike } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { runs, steps } from "../db/schema.ts";
 import type { MessageVerdict } from "./message-guard.ts";
@@ -154,13 +154,15 @@ export function startRun(db: Db, run: { chatId: string; model: string; system: s
     };
 }
 
-// Latest runs first, each with its number of steps.
+// Eval runs carry this at the start of their chat id (src/evals/run.ts sets it).
+export const evalChatPrefix = "eval-";
+
+// Latest chat runs first. Eval runs stay out: the evals page shows those.
 export function listRuns(db: Db, limit = 50) {
     return db
-        .select({ ...getTableColumns(runs), steps: count(steps.id) })
+        .select()
         .from(runs)
-        .leftJoin(steps, eq(steps.runId, runs.id))
-        .groupBy(runs.id)
+        .where(notLike(runs.chatId, `${evalChatPrefix}%`))
         .orderBy(desc(runs.startedAt))
         .limit(limit)
         .all();

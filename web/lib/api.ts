@@ -17,7 +17,7 @@ export type Run = {
 
 export type Step = {
     id: number;
-    kind: "model" | "tool";
+    kind: "model" | "tool" | "guard";
     name: string;
     input: unknown;
     output: unknown;

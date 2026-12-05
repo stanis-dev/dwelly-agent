@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { expect, test } from "vitest";
 import { reply } from "../src/agent/reply.ts";
-import { getRun, listRuns } from "../src/agent/trace.ts";
+import { evalChatPrefix, getRun, listRuns, startRun } from "../src/agent/trace.ts";
 import { openDb } from "../src/db/client.ts";
 import { guardSays, readText, scriptedModel } from "./scripted-model.ts";
 
@@ -34,5 +34,14 @@ test("a reply with one tool call leaves a run with message guard, model, tool gu
         input: { email: "ana@example.com" },
         output: { name: "Ana López", leaseEnds: "2027-08-31" },
     });
-    expect(listRuns(db)).toMatchObject([{ id: runId, steps: 5 }]);
+    expect(listRuns(db)).toMatchObject([{ id: runId }]);
+});
+
+test("the runs list leaves eval runs out, and an eval run still opens by its id", () => {
+    const db = openDb(":memory:");
+    startRun(db, { chatId: "c1", model: "m", system: "s" });
+    const evalRun = startRun(db, { chatId: `${evalChatPrefix}lease-end-1a2b3c4d`, model: "m", system: "s" });
+
+    expect(listRuns(db).map(run => run.chatId)).toEqual(["c1"]);
+    expect(getRun(db, evalRun.runId)?.chatId).toBe(`${evalChatPrefix}lease-end-1a2b3c4d`);
 });
