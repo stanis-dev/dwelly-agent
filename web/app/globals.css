@@ -3,7 +3,13 @@
 @import "shadcn/tailwind.css";
 @source "../node_modules/streamdown/dist/*.js";
 
-/* Follow the system setting: dark: classes and the colours below switch with the OS. */
+@utility page-column {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 64rem;
+    padding-inline: 1.5rem;
+}
+
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme inline {
@@ -85,7 +91,6 @@
     --sidebar-ring: oklch(0.708 0 0);
 }
 
-/* Softer than shadcn's dark theme: the background is lighter and the text dimmer. */
 @media (prefers-color-scheme: dark) {
   :root {
       --background: oklch(0.225 0 0);

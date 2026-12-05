@@ -24,14 +24,11 @@ import {
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 
-// The server stamps each reply with the run that produced it, and the message guard's category if it flagged
-// the question (see ReplyMetadata in src/agent/reply.ts).
-type ChatMessage = UIMessage<{ runId: string; flagged?: string }>;
+type ChatMessage = UIMessage<{ turnId: string; flagged?: string }>;
 
 const textOf = (message: ChatMessage) =>
     message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
 
-// One muted line per tool call: name, input, then the output once it arrives.
 function ToolCall({ part }: { part: ToolUIPart | DynamicToolUIPart }) {
     const result =
         part.state === "output-available"
@@ -48,9 +45,8 @@ function ToolCall({ part }: { part: ToolUIPart | DynamicToolUIPart }) {
     );
 }
 
-// useChat() posts to /api/chat; next.config.ts passes that on to the Express server.
 export default function Chat() {
-    const { messages, sendMessage, status, error } = useChat<ChatMessage>();
+    const { id: sessionId, messages, sendMessage, status, error } = useChat<ChatMessage>();
     const [input, setInput] = useState("");
     const busy = status === "submitted" || status === "streaming";
 
@@ -61,7 +57,7 @@ export default function Chat() {
     }
 
     return (
-        <main className="mx-auto flex h-full max-w-3xl flex-col gap-3 p-4">
+        <main className="page-column flex h-full flex-col gap-3 py-6">
             <MessageScrollerProvider autoScroll>
                 <MessageScroller className="flex-1">
                     <MessageScrollerViewport>
@@ -107,11 +103,11 @@ export default function Chat() {
                                                         flagged: {message.metadata.flagged}
                                                     </p>
                                                 )}
-                                                {message.metadata?.runId && (
+                                                {message.metadata?.turnId && (
                                                     <a
-                                                        href={`/runs/${message.metadata.runId}`}
+                                                        href={`/sessions/${sessionId}#${message.metadata.turnId}`}
                                                         target="_blank"
-                                                        className="text-xs text-muted-foreground underline"
+                                                        className="text-xs text-muted-foreground hover:text-foreground"
                                                     >
                                                         trace
                                                     </a>
@@ -143,13 +139,13 @@ export default function Chat() {
                         value={input}
                         onChange={event => setInput(event.target.value)}
                         onKeyDown={event => {
-                            // Enter sends, Shift+Enter adds a line.
                             if (event.key === "Enter" && !event.shiftKey) {
                                 event.preventDefault();
                                 send();
                             }
                         }}
                         placeholder="Message the agent"
+                        className="placeholder:text-foreground/80"
                         autoFocus
                     />
                     <InputGroupAddon align="block-end">

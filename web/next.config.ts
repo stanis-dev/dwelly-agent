@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 
 import { apiUrl } from "./lib/api";
 
+const unbufferedChatStream = { compress: false } satisfies NextConfig;
+
+const untilNextIssue100267IsFixedNoReloadLoop = { experimental: { turbopackFileSystemCacheForDev: false } } satisfies NextConfig;
+
 const config: NextConfig = {
-    // Gzip holds the proxied chat stream until it ends, so the reply would land all at once.
-    compress: false,
-    // The browser calls /api/*; Next passes it on to the Express server, so no CORS.
+    ...unbufferedChatStream,
+    ...untilNextIssue100267IsFixedNoReloadLoop,
     async rewrites() {
         return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
     },

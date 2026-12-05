@@ -18,6 +18,6 @@ pnpm db:generate  # after editing src/db/schema.ts; the API applies new migratio
 
 Delete `data/agent.db` to start the database fresh.
 
-The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/agent/model.ts`).
+The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/harness/model.ts`).
 
-Every chat reply is traced: open http://localhost:3002/runs, or the "trace" link under a reply.
+Every chat is a session and every reply in it a turn, with each guard verdict, model call and tool call as a step: open http://localhost:3002/sessions, or the "trace" link under a reply.
