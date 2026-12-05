@@ -20,4 +20,4 @@ Delete `data/agent.db` to start the database fresh.
 
 The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/harness/model.ts`).
 
-Every chat is a session and every reply in it a turn, with each guard verdict, model call and tool call as a step: open http://localhost:3002/sessions, or the "trace" link under a reply.
+The agent handles one event per turn, and each turn keeps every guard verdict, model call and tool call as a step: open http://localhost:3002/turns, or "open turn" under an eval run.

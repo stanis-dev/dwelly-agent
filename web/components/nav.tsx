@@ -5,14 +5,13 @@ import { usePathname } from "next/navigation";
 import { DwellyLogo } from "@/components/dwelly-logo";
 
 const links = [
-    { href: "/", label: "Chat" },
-    { href: "/sessions", label: "Sessions" },
+    { href: "/turns", label: "Turns" },
     { href: "/evals", label: "Evals" },
 ];
 
 export function Nav() {
     const path = usePathname();
-    const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+    const isActive = (href: string) => path.startsWith(href);
 
     return (
         <nav className="h-14 shrink-0 border-b text-sm">

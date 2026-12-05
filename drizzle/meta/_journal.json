@@ -29,6 +29,20 @@
       "when": 1796458970414,
       "tag": "0003_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796510923682,
+      "tag": "0004_drop_chat_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796510927076,
+      "tag": "0005_turn_event",
+      "breakpoints": true
     }
   ]
 }

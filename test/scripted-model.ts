@@ -35,9 +35,3 @@ export function scriptedModel(answers: Answer[], delayMs = 0) {
 
 export const guardSays = (flagged: boolean, category = "none", reason = "Scripted verdict.", delayMs = 0) =>
     scriptedModel([{ text: JSON.stringify({ flagged, category, reason }) }], delayMs).model;
-
-export async function readText(stream: ReadableStream<{ type: string; delta?: string }>) {
-    let text = "";
-    for await (const chunk of stream) if (chunk.type === "text-delta") text += chunk.delta;
-    return text;
-}

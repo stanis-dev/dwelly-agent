@@ -1,27 +1,38 @@
 export const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
+export type Event = {
+    id: string;
+    type: string;
+    channel: string;
+    actor: { id: string; role: string; name: string } | null;
+    occurred_at: string;
+    payload: Record<string, unknown>;
+};
+
 export type Turn = {
     id: string;
-    sessionId: string;
+    event: Event;
+    scenarioId: string | null;
     model: string;
     promptVersion: string;
     startedAt: string;
     endedAt: string | null;
-    outcome: "answered" | "flagged" | "step-limit" | "aborted" | "error" | null;
+    outcome: "handled" | "flagged" | "step-limit" | "aborted" | "error" | null;
     inputTokens: number | null;
     outputTokens: number | null;
     error: string | null;
     steps: Step[];
 };
 
-export type SessionRow = {
+export type TurnRow = {
     id: string;
-    person: string;
-    property: string;
-    lastAt: string;
-    turns: number;
-    errors: number;
-    warnings: number;
+    scenarioId: string | null;
+    eventType: string;
+    channel: string;
+    sender: string | null;
+    text: string | null;
+    startedAt: string;
+    outcome: Turn["outcome"];
     cost: number | null;
 };
 
@@ -60,7 +71,7 @@ export const turnCost = (turn: Turn) =>
 export const turnDurationMs = (turn: Turn) => (turn.endedAt ? Date.parse(turn.endedAt) - Date.parse(turn.startedAt) : null);
 
 export const outcomeColour: Record<NonNullable<Turn["outcome"]>, string> = {
-    answered: "text-muted-foreground",
+    handled: "text-muted-foreground",
     "step-limit": "text-amber-600 dark:text-amber-400",
     aborted: "text-amber-600 dark:text-amber-400",
     flagged: "text-destructive",

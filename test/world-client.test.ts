@@ -1,10 +1,10 @@
-import type { UIMessage } from "ai";
 import { describe, expect, it, vi } from "vitest";
-import { reply } from "../src/agent/reply.ts";
+import { handleEvent } from "../src/agent/handle-event.ts";
 import { getTurn } from "../src/harness/trace.ts";
 import { openDb } from "../src/db/client.ts";
 import { fakeWorld, httpWorld, WorldError } from "../src/world/client.ts";
-import { guardSays, readText, scriptedModel } from "./scripted-model.ts";
+import { tenantEmail } from "./events.ts";
+import { guardSays, scriptedModel } from "./scripted-model.ts";
 
 const leak = { title: "Water pouring through bathroom ceiling", urgency: "emergency" as const };
 
@@ -66,10 +66,8 @@ it("the agent's createCase call lands in the world and in the turn's steps", asy
     const db = openDb(":memory:");
     const world = fakeWorld();
     const { model } = scriptedModel([{ tool: "createCase", input: leak }, { text: "I've opened an emergency case." }]);
-    const message: UIMessage = { id: "m1", role: "user", parts: [{ type: "text", text: "Water is pouring through my ceiling!" }] };
 
-    const { turnId, stream } = await reply(db, { sessionId: "s1", messages: [message], model, guardModel: guardSays(false), world });
-    await readText(stream);
+    const turnId = await handleEvent(db, { event: tenantEmail("Water is pouring through my ceiling!"), model, guardModel: guardSays(false), world });
 
     expect(world.cases).toHaveLength(1);
     const step = getTurn(db, turnId)?.steps.find(s => s.kind === "tool");

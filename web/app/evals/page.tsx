@@ -1,24 +1,19 @@
 "use client";
 
-import { CheckIcon, CircleIcon, CodeIcon, MailIcon, ScaleIcon, WrenchIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleIcon, CodeIcon, ScaleIcon, WrenchIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type PointerEvent } from "react";
+import { IncomingEvent, type EventView } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { dollars, outcomeColour, turnCost, turnDurationMs, type Turn } from "@/lib/api";
 
-type ScenarioEvent = {
-    type: string;
-    channel: string;
-    actor: { name: string; role: string } | null;
-    text: string;
-};
 type ToolCheck = { kind: "tool"; name: string; tool: string; params: Record<string, unknown>; returns?: Record<string, unknown>; calls: "some" | "only" | number };
 type Expectation = ToolCheck | { kind: "code"; name: string };
 type Verdict = Expectation & { passed: boolean; reason?: string };
-type Scenario = { id: string; group: string; name: string; event: ScenarioEvent; expectations: Expectation[] };
+type Scenario = { id: string; group: string; name: string; event: EventView; expectations: Expectation[] };
 type Result = {
-    text: string;
     passed: boolean;
     expectations: Verdict[];
     turn: Turn;
@@ -35,28 +30,6 @@ function VerdictMark({ passed }: { passed: boolean | undefined }) {
         <CheckIcon className="size-4 shrink-0 text-green-600 dark:text-green-400" />
     ) : (
         <XIcon className="size-4 shrink-0 text-destructive" />
-    );
-}
-
-function IncomingEvent({ event }: { event: ScenarioEvent }) {
-    return (
-        <div className="mt-3">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <MailIcon className="size-3.5" />
-                Incoming {event.channel} · {event.type}
-            </p>
-            <div className="mt-1.5 rounded-lg border bg-muted/40 px-3 py-2">
-                {event.actor && (
-                    <p className="text-sm font-medium">
-                        {event.actor.name}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                            {event.actor.role}
-                        </span>
-                    </p>
-                )}
-                <p className="mt-1 text-sm">{event.text}</p>
-            </div>
-        </div>
     );
 }
 
@@ -199,25 +172,18 @@ function ScenarioDetail({
             <Expectations kind="tool" expectations={scenario.expectations} verdicts={done?.expectations} />
             <Expectations kind="code" expectations={scenario.expectations} verdicts={done?.expectations} />
 
-            {done && (
-                <p className="mt-3 text-sm">
-                    Agent: {done.text}{" "}
-                    <a
-                        href={`/sessions/${done.turn.sessionId}#${done.turn.id}`}
-                        target="_blank"
-                        className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                        trace
-                    </a>
-                </p>
-            )}
             {state instanceof Error && (
                 <p className="mt-2 text-sm text-destructive">{state.message}</p>
             )}
 
             {done && (
                 <div className="mt-8 border-t pt-6">
-                    <h3 className="text-sm font-medium">Steps</h3>
+                    <h3 className="text-sm font-medium">
+                        Steps{" "}
+                        <Link href={`/turns/${done.turn.id}`} className="text-xs font-normal text-muted-foreground hover:text-foreground">
+                            open turn
+                        </Link>
+                    </h3>
                     <p className="text-xs text-muted-foreground tabular-nums">
                         <span className={done.turn.outcome ? outcomeColour[done.turn.outcome] : ""}>
                             {done.turn.outcome ?? "running"}

@@ -33,6 +33,11 @@ export function isKnownEvent(event: Event): event is KnownEvent {
 
 export const guessedPayloadTextKey = "body";
 
+export function eventText(event: Event) {
+    const text = event.payload[guessedPayloadTextKey];
+    return typeof text === "string" ? text : JSON.stringify(event);
+}
+
 export const EventsResponse = z.object({ events: z.array(Event), next_cursor: z.number().int() });
 export type EventsResponse = z.infer<typeof EventsResponse>;
 

@@ -1,37 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
-import type {
-    LanguageModelUsage,
-    ModelMessage,
-    StepResult,
-    ToolApprovalStatus,
-    ToolExecutionEndEvent,
-    ToolExecutionStartEvent,
-    ToolSet,
-} from "ai";
-import { and, asc, desc, eq, isNull, like, notLike, or, sql } from "drizzle-orm";
+import type { LanguageModelUsage, ModelMessage, StepResult, ToolExecutionEndEvent, ToolExecutionStartEvent, ToolSet } from "ai";
+import { and, asc, desc, eq, isNull, like, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { cost } from "./cost.ts";
-import { people, properties, sessions, turns, type Step } from "../db/schema.ts";
+import { turns, type Step } from "../db/schema.ts";
 import type { MessageVerdict } from "../agent/message-guard.ts";
+import { guessedPayloadTextKey, type Event } from "../world/schemas.ts";
 
 export const promptVersion = (prompt: string) =>
     createHash("sha256").update(prompt).digest("hex").slice(0, 8);
 
-export function startTurn(db: Db, turn: { sessionId: string; model: string; system: string }) {
-    db.insert(sessions)
-        .values({
-            id: turn.sessionId,
-            personId: sql`(select id from ${people} order by random() limit 1)`,
-            propertyId: sql`(select id from ${properties} order by random() limit 1)`,
-        })
-        .onConflictDoNothing()
-        .run();
-
+export function startTurn(db: Db, turn: { event: Event; scenarioId?: string; model: string; system: string }) {
     const turnId = randomUUID();
     db.insert(turns)
         .values({
             id: turnId,
-            sessionId: turn.sessionId,
+            event: turn.event,
+            scenarioId: turn.scenarioId,
             model: turn.model,
             promptVersion: promptVersion(turn.system),
             startedAt: new Date(),
@@ -124,26 +109,15 @@ export function startTurn(db: Db, turn: { sessionId: string; model: string; syst
         },
 
         flagged() {
-            endOnce({ outcome: "flagged" });
-        },
-
-        guarded(rule: string, input: unknown, verdict: ToolApprovalStatus) {
-            const denied = typeof verdict === "object" && verdict.type === "denied";
-            add({
-                kind: "guard",
-                name: rule,
-                input,
-                output: denied ? "denied" : "allowed",
-                error: denied ? (verdict.reason ?? null) : null,
-                startedAt: Date.now(),
-                durationMs: 0,
-            });
-            return verdict;
+            db.update(turns)
+                .set({ outcome: "flagged", endedAt: sql`coalesce(${turns.endedAt}, ${Date.now()})` })
+                .where(eq(turns.id, turnId))
+                .run();
         },
 
         ended(finishReason: string, usage: { inputTokens?: number; outputTokens?: number }) {
             endOnce({
-                outcome: finishReason === "tool-calls" ? "step-limit" : "answered",
+                outcome: finishReason === "tool-calls" ? "step-limit" : "handled",
                 inputTokens: usage.inputTokens,
                 outputTokens: usage.outputTokens,
             });
@@ -162,70 +136,42 @@ export function startTurn(db: Db, turn: { sessionId: string; model: string; syst
     };
 }
 
-export const evalSessionPrefix = "eval-";
-
 const withStepsByStartTime = (turn: typeof turns.$inferSelect) => ({
     ...turn,
     steps: turn.steps.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt)),
 });
 
-export const sessionSorts = ["lastAt", "turns", "cost"] as const;
+export const turnSorts = ["startedAt", "cost"] as const;
 
-export type SessionQuery = {
+export type TurnQuery = {
     search?: string;
-    sort?: (typeof sessionSorts)[number];
+    sort?: (typeof turnSorts)[number];
     dir?: "asc" | "desc";
 };
 
-export function listSessions(db: Db, { search, sort = "lastAt", dir = "desc" }: SessionQuery = {}, limit = 50) {
-    const lastAt = sql`max(${turns.startedAt})`;
-    const turnCount = sql<number>`count(*)`;
-    const cost = sql<number | null>`sum((select sum(json_extract(step.value, '$.cost')) from json_each(${turns.steps}) as step))`;
-    const sortBy = { lastAt, turns: turnCount, cost }[sort];
+export function listTurns(db: Db, { search, sort = "startedAt", dir = "desc" }: TurnQuery = {}, limit = 50) {
+    const cost = sql<number | null>`(select sum(json_extract(step.value, '$.cost')) from json_each(${turns.steps}) as step)`;
+    const sender = sql<string | null>`json_extract(${turns.event}, '$.actor.name')`;
+    const text = sql<string | null>`json_extract(${turns.event}, '$.payload.' || ${guessedPayloadTextKey})`;
+    const sortBy = { startedAt: turns.startedAt, cost }[sort];
 
     return db
         .select({
-            id: sessions.id,
-            person: people.name,
-            property: properties.name,
-            lastAt: lastAt.mapWith(turns.startedAt),
-            turns: turnCount,
-            errors: sql<number>`count(*) filter (where ${turns.outcome} = 'error')`,
-            warnings: sql<number>`count(*) filter (where ${turns.outcome} in ('step-limit', 'aborted'))`,
+            id: turns.id,
+            scenarioId: turns.scenarioId,
+            eventType: sql<string>`json_extract(${turns.event}, '$.type')`,
+            channel: sql<string>`json_extract(${turns.event}, '$.channel')`,
+            sender,
+            text,
+            startedAt: turns.startedAt,
+            outcome: turns.outcome,
             cost,
         })
-        .from(sessions)
-        .innerJoin(people, eq(people.id, sessions.personId))
-        .innerJoin(properties, eq(properties.id, sessions.propertyId))
-        .innerJoin(turns, eq(turns.sessionId, sessions.id))
-        .where(
-            and(
-                notLike(sessions.id, `${evalSessionPrefix}%`),
-                search ? or(like(people.name, `%${search}%`), like(properties.name, `%${search}%`)) : undefined,
-            ),
-        )
-        .groupBy(sessions.id)
-        .orderBy(dir === "asc" ? asc(sortBy) : desc(sortBy), desc(lastAt))
+        .from(turns)
+        .where(search ? or(like(sender, `%${search}%`), like(text, `%${search}%`)) : undefined)
+        .orderBy(dir === "asc" ? asc(sortBy) : desc(sortBy), desc(turns.startedAt))
         .limit(limit)
         .all();
-}
-
-export function getSession(db: Db, sessionId: string) {
-    const session = db
-        .select({ id: sessions.id, person: people.name, property: properties.name })
-        .from(sessions)
-        .innerJoin(people, eq(people.id, sessions.personId))
-        .innerJoin(properties, eq(properties.id, sessions.propertyId))
-        .where(eq(sessions.id, sessionId))
-        .get();
-    if (!session) return undefined;
-    const sessionTurns = db
-        .select()
-        .from(turns)
-        .where(eq(turns.sessionId, sessionId))
-        .orderBy(asc(turns.startedAt))
-        .all();
-    return { ...session, turns: sessionTurns.map(withStepsByStartTime) };
 }
 
 export function getTurn(db: Db, turnId: string) {
