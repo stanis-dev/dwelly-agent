@@ -1,7 +1,10 @@
-import { Case, CaseCreate, WorldRefusal } from "./schemas.ts";
+import type { z } from "zod";
+import { ActorMessage, ActorMessageAccepted, Case, CaseCreate, ContractorsResponse, WorldRefusal } from "./schemas.ts";
 
 export type World = {
     createCase(body: CaseCreate): Promise<Case>;
+    listContractors(): Promise<ContractorsResponse>;
+    messageActor(actorId: string, message: ActorMessage): Promise<z.infer<typeof ActorMessageAccepted>>;
 };
 
 export class WorldError extends Error {
@@ -21,7 +24,7 @@ export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: s
         const res = await fetch(new URL(path, baseUrl), {
             method,
             headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-            body: JSON.stringify(body),
+            body: body === null ? null : JSON.stringify(body),
         }).catch(error => {
             throw new WorldError(0, "unreachable", String(error));
         });
@@ -37,5 +40,8 @@ export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: s
     }
     return {
         createCase: async body => Case.parse(await send("POST", "/cases", CaseCreate.parse(body))),
+        listContractors: async () => ContractorsResponse.parse(await send("GET", "/contractors", null)),
+        messageActor: async (actorId, message) =>
+            ActorMessageAccepted.parse(await send("POST", `/actors/${encodeURIComponent(actorId)}/messages`, ActorMessage.parse(message))),
     };
 }

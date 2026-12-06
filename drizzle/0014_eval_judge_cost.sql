@@ -1,0 +1,1 @@
+ALTER TABLE `eval_results` ADD `judge_cost` real DEFAULT 0 NOT NULL;

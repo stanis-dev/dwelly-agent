@@ -35,3 +35,10 @@ export const turnWith = (...steps: Step[]): Turn => ({
     error: null,
     steps,
 });
+
+export const leakReport = {
+    title: "Water pouring through bathroom ceiling",
+    description: "Water is coming through the bathroom ceiling around the light fitting.",
+    rationale: "Water is coming in at a light fitting right now.",
+    urgency: "emergency",
+};

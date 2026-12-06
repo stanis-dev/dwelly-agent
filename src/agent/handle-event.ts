@@ -14,13 +14,15 @@ type HandleEventInput = {
 };
 
 export function handleEvent(db: Db, { event, scenarioId, repairDesk, guard }: HandleEventInput) {
-    return traceTurn(db, { event, scenarioId, model: repairDesk.model, system: systemPrompt }, async () => {
+    return traceTurn(db, { event, scenarioId, model: repairDesk.model, system: systemPrompt }, async turnId => {
         const verdict = await screenMessage(event.text, guard);
         if (verdict.flagged) {
             return "flagged";
         }
 
-        const result = await repairDesk.agent.generate({ prompt: JSON.stringify(event, null, 2) });
+        repairDesk.receive(event, turnId);
+        const agent = repairDesk.agentFor({ turnId, reporterId: event.actor?.id ?? null });
+        const result = await agent.generate({ prompt: JSON.stringify(event, null, 2) });
         return result.finishReason === "tool-calls" ? "step-limit" : "handled";
     });
 }

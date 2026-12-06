@@ -71,6 +71,55 @@
       "when": 1796548040775,
       "tag": "0009_old_events_get_text",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796577940580,
+      "tag": "0010_old_verdicts_get_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796582247602,
+      "tag": "0011_cases",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796586234266,
+      "tag": "0012_cases_without_turn_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796590042786,
+      "tag": "0013_case_rationale",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796591949760,
+      "tag": "0014_eval_judge_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796633839453,
+      "tag": "0015_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796641193807,
+      "tag": "0016_work_orders",
+      "breakpoints": true
     }
   ]
 }

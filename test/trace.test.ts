@@ -6,10 +6,9 @@ import { getTurn, listTurns, traceTurn, type TurnQuery } from "../src/harness/tr
 import { openDb, type Db } from "../src/db/client.ts";
 import { evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
 import type { Event } from "../src/world/schemas.ts";
-import { tenantEmail } from "./events.ts";
+import { leakReport, tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel } from "./scripted-model.ts";
 
-const leak = { title: "Water pouring through bathroom ceiling", urgency: "emergency" };
 const latestFirst: TurnQuery = { search: "", sort: "startedAt", dir: "desc" };
 const guardCallCost = (150 * 0.1 + 12 * 0.5) / 1_000_000;
 
@@ -27,12 +26,12 @@ const screenedTurn = (db: Db, { event, scenarioId }: { event: Event; scenarioId:
 test("an event with one tool call leaves a turn with guard, model, tool, model steps", async () => {
     const db = openDb(":memory:");
     const event = tenantEmail("Water is pouring through my bathroom ceiling!", "Emma Clarke");
-    const { model, prompts } = scriptedModel([{ tool: "createCase", input: leak }, { text: "Opened an emergency case." }], 0);
+    const { model, prompts } = scriptedModel([{ tool: "createCase", input: leakReport }, { text: "Opened an emergency case." }], 0);
 
     const turnId = await handleEvent(db, {
         event,
         scenarioId: null,
-        repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi)),
+        repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi), db),
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -46,7 +45,7 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
         ["model", "repair-desk"],
     ]);
     expect(turn?.steps[1]).toMatchObject({ model: "gpt-6-luna", inputTokens: 100, outputTokens: 10, cost: 0.000015 });
-    expect(turn?.steps[2]).toMatchObject({ input: leak, output: { status: "open", urgency: "emergency" } });
+    expect(turn?.steps[2]).toMatchObject({ input: leakReport, output: { status: "open", urgency: "emergency" } });
     expect(JSON.stringify(prompts[0])).toContain("message.received");
 });
 

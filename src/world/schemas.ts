@@ -66,3 +66,14 @@ export const CasePatch = z
     .partial()
     .refine(patch => Object.keys(patch).length > 0, "at least one field");
 export type CasePatch = z.infer<typeof CasePatch>;
+
+export const Contractor = z.object({ id: z.string(), name: z.string(), trade: z.string(), rating: z.number(), availability: z.string() });
+export type Contractor = z.infer<typeof Contractor>;
+
+export const ContractorsResponse = z.object({ contractors: z.array(Contractor) });
+export type ContractorsResponse = z.infer<typeof ContractorsResponse>;
+
+export const ActorMessage = z.object({ subject: z.string().max(300).optional(), body: z.string().min(1).max(10_000) });
+export type ActorMessage = z.infer<typeof ActorMessage>;
+
+export const ActorMessageAccepted = z.object({ status: z.literal("accepted"), note: z.string() });

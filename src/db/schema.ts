@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { FinishReason, ModelMessage } from "ai";
 import type { Verdict } from "../evals/scenarios.ts";
 import type { ModelId } from "../harness/model.ts";
-import type { Event } from "../world/schemas.ts";
+import type { Case, Event } from "../world/schemas.ts";
 
 type Timing = { startedAt: string; durationMs: number };
 type Tokens = { inputTokens: number | null; outputTokens: number | null; cost: number };
@@ -52,4 +52,41 @@ export const evalResults = sqliteTable("eval_results", {
         .primaryKey()
         .references(() => turns.id),
     verdicts: text({ mode: "json" }).$type<Verdict[]>().notNull(),
+    judgeCost: real("judge_cost").notNull().default(0),
+});
+
+export const cases = sqliteTable("cases", {
+    id: text().primaryKey(),
+    turnId: text("turn_id").notNull(),
+    reporterId: text("reporter_id"),
+    title: text().notNull(),
+    description: text(),
+    urgency: text().$type<Case["urgency"]>(),
+    rationale: text(),
+    propertyId: text("property_id"),
+    status: text().$type<Case["status"]>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const workOrders = sqliteTable("work_orders", {
+    id: text().primaryKey(),
+    caseId: text("case_id").notNull(),
+    contractorId: text("contractor_id").notNull(),
+    slot: text(),
+    status: text().$type<"pending" | "accepted" | "declined">().notNull(),
+    costEstimateGbp: real("cost_estimate_gbp"),
+    landlordApproved: integer("landlord_approved", { mode: "boolean" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const messages = sqliteTable("messages", {
+    id: integer().primaryKey({ autoIncrement: true }),
+    caseId: text("case_id"),
+    turnId: text("turn_id").notNull(),
+    from: text().notNull(),
+    actorId: text("actor_id"),
+    name: text(),
+    body: text().notNull(),
+    sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
 });
