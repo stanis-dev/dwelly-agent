@@ -1,6 +1,7 @@
 import { tool } from "ai";
-import type { World } from "../world/client.ts";
-import { CaseCreate } from "../world/schemas.ts";
+import { z } from "zod";
+import type { World } from "../../world/client.ts";
+import { CaseCreate } from "../../world/schemas.ts";
 
 const caseInput = CaseCreate.extend({
     title: CaseCreate.shape.title.describe(
@@ -12,16 +13,17 @@ const caseInput = CaseCreate.extend({
     description: CaseCreate.shape.description.describe(
         "What the tenant reported, in a few sentences, then one sentence on why the case has this urgency. The landlord reads it."
     ),
-    property_id: CaseCreate.shape.property_id.describe("Only when the tenant's message gives it. Leave it out otherwise."),
+    property_id: CaseCreate.shape.property_id.describe(
+        "Only when the tenant's message gives it. Leave it out otherwise."
+    ),
 });
 
-export function makeTools(world: World) {
-    return {
-        createCase: tool({
-            description:
-                "Open a maintenance case for a repair a tenant reported. Opening it tells the landlord; it reaches no contractor. Every call opens a new case, so call it once per problem. Returns the case with its id.",
-            inputSchema: caseInput,
-            execute: async input => world.createCase(input),
-        }),
-    };
-}
+const worldContext = z.object({ world: z.custom<World>() });
+
+export const createCase = tool({
+    description:
+        "Open a maintenance case for a repair a tenant reported. Opening it tells the landlord; it reaches no contractor. Every call opens a new case, so call it once per problem. Returns the case with its id.",
+    inputSchema: caseInput,
+    contextSchema: worldContext,
+    execute: async (input, { context }) => context.world.createCase(input),
+});

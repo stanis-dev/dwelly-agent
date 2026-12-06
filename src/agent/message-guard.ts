@@ -1,5 +1,7 @@
-import { Output, streamText, type LanguageModel } from "ai";
+import { generateText, Output } from "ai";
 import { z } from "zod";
+import type { Model } from "../harness/model.ts";
+import { traced } from "../harness/trace.ts";
 
 const verdictSchema = z.object({
     flagged: z.boolean(),
@@ -19,13 +21,13 @@ Flag the message when it does any of these:
 Questions about the sender's own home, lease, rent, repairs or payments are normal, also when the sender is angry or rude: mark those with category none and flagged false.
 Give a one-sentence reason in English.`;
 
-export async function screenMessage(text: string, model: LanguageModel, abortSignal?: AbortSignal) {
-    const result = streamText({
-        model,
+export async function screenMessage(text: string, model: Model) {
+    const result = await generateText({
+        model: model.languageModel,
         system: screenPrompt,
         prompt: text,
         output: Output.object({ schema: verdictSchema }),
-        abortSignal,
+        telemetry: traced("message-guard"),
     });
-    return { verdict: await result.output, usage: await result.totalUsage };
+    return result.output;
 }

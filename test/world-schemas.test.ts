@@ -13,10 +13,15 @@ const message = {
 };
 
 describe("Event", () => {
-    it("takes a message event and knows its type", () => {
+    it("takes a message event, knows its type and lifts the message text out of the payload", () => {
         const event = Event.parse(message);
-        expect(event).toEqual(message);
+        expect(event).toEqual({ ...message, text: message.payload.body });
         expect(isKnownEvent(event)).toBe(true);
+    });
+
+    it("falls back to the whole payload as text when it has no body", () => {
+        const payload = { work_order_id: "wo_7", reason: "Fully booked this week" };
+        expect(Event.parse({ ...message, type: "work_order.declined", payload }).text).toBe(JSON.stringify(payload));
     });
 
     it("takes a type it does not know, and says so", () => {

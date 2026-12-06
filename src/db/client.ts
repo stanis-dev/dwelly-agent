@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
 const migrationsFolder = join(import.meta.dirname, "../../drizzle");
 
-export function openDb(path = process.env.DB_PATH ?? "data/agent.db") {
+export function openDb(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     const sqlite = new Database(path);
     sqlite.pragma("journal_mode = WAL");

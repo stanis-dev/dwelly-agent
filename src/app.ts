@@ -2,13 +2,17 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import { sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
-import { getTurn, listTurns, turnSorts } from "./harness/trace.ts";
+import type { Models } from "./harness/model.ts";
+import { getTurn, listTurns, sortDirections, turnSorts, type TurnQuery } from "./harness/trace.ts";
 import type { Db } from "./db/client.ts";
-import { eventText } from "./world/schemas.ts";
 import { scenarios } from "./evals/scenarios.ts";
 import { runScenario } from "./evals/run.ts";
+import { lastResult } from "./evals/results.ts";
+import { createRepairDesk } from "./agent/repair-desk.ts";
+import { evalWorld, fakeWorldApi } from "./evals/fake-world-api.ts";
 
-export function createApp(db: Db) {
+export function createApp(db: Db, models: Models) {
+    const evalModels = { repairDesk: createRepairDesk(models.agent, evalWorld(fakeWorldApi)), guard: models.guard, judge: models.judge };
     const app = express();
     app.use(express.json({ limit: "1mb" }));
 
@@ -18,10 +22,10 @@ export function createApp(db: Db) {
     });
 
     const turnQuery = z.object({
-        search: z.string().trim().optional(),
-        sort: z.enum(turnSorts).optional(),
-        dir: z.enum(["asc", "desc"]).optional(),
-    });
+        search: z.string().trim().default(""),
+        sort: z.enum(turnSorts).default("startedAt"),
+        dir: z.enum(sortDirections).default("desc"),
+    }) satisfies z.ZodType<TurnQuery>;
 
     app.get("/turns", (req, res) => {
         res.json(listTurns(db, turnQuery.parse(req.query)));
@@ -33,7 +37,7 @@ export function createApp(db: Db) {
             res.status(404).json({ error: "no such turn" });
             return;
         }
-        res.json({ ...turn, text: eventText(turn.event) });
+        res.json(turn);
     });
 
     app.get("/evals", (_req, res) => {
@@ -42,10 +46,11 @@ export function createApp(db: Db) {
                 id: c.id,
                 group: c.group,
                 name: c.name,
-                event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: eventText(c.event) },
+                event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: c.event.text },
                 expectations: c.expectations.map(e =>
                     e.kind === "tool" ? { kind: e.kind, name: e.name, tool: e.tool, params: e.params, returns: e.returns, calls: e.calls } : { kind: e.kind, name: e.name }
                 ),
+                lastResult: lastResult(db, c.id),
             }))
         );
     });
@@ -56,7 +61,7 @@ export function createApp(db: Db) {
             res.status(404).json({ error: "no such eval case" });
             return;
         }
-        res.json(await runScenario(db, scenario));
+        res.json(await runScenario(db, scenario, evalModels));
     });
 
     const onError: ErrorRequestHandler = (err, _req, res, _next) => {

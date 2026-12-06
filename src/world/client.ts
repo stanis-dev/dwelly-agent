@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { Case, CaseCreate } from "./schemas.ts";
+import { Case, CaseCreate, WorldRefusal } from "./schemas.ts";
 
 export type World = {
     createCase(body: CaseCreate): Promise<Case>;
@@ -8,8 +7,8 @@ export type World = {
 export class WorldError extends Error {
     readonly status: number;
     readonly error: string;
-    readonly hint?: string;
-    constructor(status: number, error: string, hint?: string) {
+    readonly hint: string | null;
+    constructor(status: number, error: string, hint: string | null) {
         super(`world answered ${status} ${error}${hint ? `: ${hint}` : ""}`);
         this.status = status;
         this.error = error;
@@ -17,7 +16,7 @@ export class WorldError extends Error {
     }
 }
 
-export function httpWorld({ baseUrl, token, fetch = globalThis.fetch }: { baseUrl: string; token: string; fetch?: typeof globalThis.fetch }): World {
+export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: string; fetch: typeof globalThis.fetch }): World {
     async function send(method: string, path: string, body: unknown) {
         const res = await fetch(new URL(path, baseUrl), {
             method,
@@ -28,40 +27,13 @@ export function httpWorld({ baseUrl, token, fetch = globalThis.fetch }: { baseUr
         });
         const json: unknown = await res.json().catch(() => null);
         if (!res.ok) {
-            const { error, hint } = (json ?? {}) as { error?: string; hint?: string };
-            throw new WorldError(res.status, error ?? "unknown_error", hint);
+            const refusal = WorldRefusal.safeParse(json);
+            if (!refusal.success) throw new WorldError(res.status, "unknown_error", null);
+            throw new WorldError(res.status, refusal.data.error, refusal.data.hint ?? null);
         }
         return json;
     }
     return {
         createCase: async body => Case.parse(await send("POST", "/cases", CaseCreate.parse(body))),
     };
-}
-
-export function fakeWorld() {
-    const cases: Case[] = [];
-    const world: World = {
-        createCase: async body => {
-            const now = new Date().toISOString();
-            const { title, urgency, description, property_id } = CaseCreate.parse(body);
-            const created: Case = {
-                id: randomUUID(),
-                title,
-                urgency,
-                description: description ?? null,
-                property_id: property_id ?? null,
-                status: "open",
-                created_at: now,
-                updated_at: now,
-            };
-            cases.push(created);
-            return created;
-        },
-    };
-    return { ...world, cases };
-}
-
-export function worldFromEnv(env = process.env): World {
-    if (!env.WORLD_TOKEN) return fakeWorld();
-    return httpWorld({ baseUrl: env.WORLD_URL ?? "https://167.172.96.156.sslip.io", token: env.WORLD_TOKEN });
 }

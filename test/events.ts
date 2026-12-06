@@ -1,12 +1,37 @@
-import type { Event } from "../src/world/schemas.ts";
+import type { LanguageModelUsage } from "ai";
+import type { Step } from "../src/db/schema.ts";
+import type { Turn } from "../src/evals/scenarios.ts";
+import { Event } from "../src/world/schemas.ts";
 
-export const tenantEmail = (body: string, sender = "Emma Clarke"): Event => ({
-    id: "evt_42",
-    cursor: 42,
-    type: "message.received",
-    channel: "email",
-    actor: { id: "act_tenant_1", role: "tenant", name: sender },
-    sim_ms: 1200,
-    occurred_at: "2026-12-09T13:01:00Z",
-    payload: { body },
+export const tenantEmail = (body: string, sender: string): Event =>
+    Event.parse({
+        id: "evt_42",
+        cursor: 42,
+        type: "message.received",
+        channel: "email",
+        actor: { id: "act_tenant_1", role: "tenant", name: sender },
+        sim_ms: 1200,
+        occurred_at: "2026-12-09T13:01:00Z",
+        payload: { body },
+    });
+
+export const usage = (inputTokens: number, cacheReadTokens: number, outputTokens: number): LanguageModelUsage => ({
+    inputTokens,
+    inputTokenDetails: { noCacheTokens: inputTokens - cacheReadTokens, cacheReadTokens, cacheWriteTokens: 0 },
+    outputTokens,
+    outputTokenDetails: { textTokens: outputTokens, reasoningTokens: 0 },
+    totalTokens: inputTokens + outputTokens,
+});
+
+export const turnWith = (...steps: Step[]): Turn => ({
+    id: "turn-1",
+    event: tenantEmail("Hello", "Emma Clarke"),
+    scenarioId: null,
+    model: "gpt-6-luna",
+    promptVersion: "00000000",
+    startedAt: new Date("2026-12-09T13:00:00Z"),
+    endedAt: null,
+    outcome: null,
+    error: null,
+    steps,
 });

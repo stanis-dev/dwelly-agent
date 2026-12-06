@@ -14,16 +14,23 @@ export type Actor = z.infer<typeof Actor>;
 export const EventType = z.enum(["message.received", "work_order.accepted", "work_order.declined"]);
 export type EventType = z.infer<typeof EventType>;
 
-export const Event = z.object({
-    id: z.string(),
-    cursor: z.number().int(),
-    type: z.string(),
-    channel: z.enum(["email", "system"]),
-    actor: Actor.nullable(),
-    sim_ms: z.number().int(),
-    occurred_at: dateTime,
-    payload: z.record(z.string(), z.unknown()),
-});
+export const guessedPayloadTextKey = "body";
+
+export const Event = z
+    .object({
+        id: z.string(),
+        cursor: z.number().int(),
+        type: z.string(),
+        channel: z.enum(["email", "system"]),
+        actor: Actor.nullable(),
+        sim_ms: z.number().int(),
+        occurred_at: dateTime,
+        payload: z.record(z.string(), z.unknown()),
+    })
+    .transform(event => {
+        const text = event.payload[guessedPayloadTextKey];
+        return { ...event, text: typeof text === "string" ? text : JSON.stringify(event.payload) };
+    });
 export type Event = z.infer<typeof Event>;
 export type KnownEvent = Event & { type: EventType };
 
@@ -31,12 +38,8 @@ export function isKnownEvent(event: Event): event is KnownEvent {
     return EventType.safeParse(event.type).success;
 }
 
-export const guessedPayloadTextKey = "body";
 
-export function eventText(event: Event) {
-    const text = event.payload[guessedPayloadTextKey];
-    return typeof text === "string" ? text : JSON.stringify(event);
-}
+export const WorldRefusal = z.object({ error: z.string(), hint: z.string().optional() });
 
 export const EventsResponse = z.object({ events: z.array(Event), next_cursor: z.number().int() });
 export type EventsResponse = z.infer<typeof EventsResponse>;
