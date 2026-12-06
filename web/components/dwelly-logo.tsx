@@ -1,4 +1,4 @@
-export function DwellyLogo({ className }: { className?: string }) {
+export function DwellyLogo({ className }: { className: string }) {
     return (
         <svg viewBox="0 0 112 28" fill="currentColor" role="img" aria-label="Dwelly" className={className}>
             <path d="M0 6.4C0 4.15979 0 3.03968 0.435974 2.18404C0.819467 1.43139 1.43139 0.819467 2.18404 0.435974C3.03968 0 4.15979 0 6.4 0H26C26 0 26 0 26 0C33.732 2.31655e-06 40 6.26802 40 14C40 21.732 33.732 28 26 28C26 28 26 28 26 28H6.4C4.15979 28 3.03968 28 2.18404 27.564C1.43139 27.1805 0.819467 26.5686 0.435974 25.816C0 24.9603 0 23.8402 0 21.6V6.4Z" />

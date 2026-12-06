@@ -2,13 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
-import { api, dayAndTime, dollars, outcomeColour, turnCost, turnDurationMs, type Turn } from "@/lib/api";
+import { api, dayAndTime, outcomeColour, turnDurationMs, type Turn } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export default async function TurnPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const turn = await api<Turn & { text: string }>(`/turns/${id}`);
+    const turn = await api<Turn>(`/turns/${id}`);
     if (!turn) notFound();
 
     return (
@@ -25,12 +25,13 @@ export default async function TurnPage({ params }: { params: Promise<{ id: strin
                 {" · "}
                 <span className={turn.outcome ? outcomeColour[turn.outcome] : ""}>{turn.outcome ?? "running"}</span>
                 {turnDurationMs(turn) != null && ` · ${turnDurationMs(turn)} ms`}
-                {turnCost(turn) != null && ` · ${dollars(turnCost(turn))}`}
                 {` · ${turn.model} · prompt ${turn.promptVersion}`}
             </p>
-            <IncomingEvent event={{ ...turn.event, text: turn.text }} />
+            <IncomingEvent event={turn.event} />
             {turn.error && <p className="mt-3 text-sm text-destructive">{turn.error}</p>}
-            <TurnSteps steps={turn.steps} />
+            <div className="mt-8">
+                <TurnSteps turn={turn} />
+            </div>
         </main>
     );
 }

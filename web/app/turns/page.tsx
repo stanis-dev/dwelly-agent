@@ -13,29 +13,24 @@ function since(iso: string) {
     return "now";
 }
 
-type Query = { search?: string; sort?: string; dir?: string };
+type UrlQuery = { search?: string; sort?: string; dir?: string };
+type Query = { search: string; sort: string; dir: string };
 
 function SortHeader({ label, column, query }: { label: string; column: string; query: Query }) {
-    const sort = query.sort ?? "startedAt";
-    const dir = query.dir ?? "desc";
-    const active = sort === column;
-    const next = new URLSearchParams({
-        ...(query.search && { search: query.search }),
-        sort: column,
-        dir: active && dir === "desc" ? "asc" : "desc",
-    });
+    const active = query.sort === column;
+    const next = new URLSearchParams({ search: query.search, sort: column, dir: active && query.dir === "desc" ? "asc" : "desc" });
     return (
         <Link href={`/turns?${next}`} className={active ? "text-foreground" : "hover:text-foreground"}>
             {label}
-            {active && (dir === "desc" ? " ↓" : " ↑")}
+            {active && (query.dir === "desc" ? " ↓" : " ↑")}
         </Link>
     );
 }
 
-export default async function Turns({ searchParams }: { searchParams: Promise<Query> }) {
-    const query = await searchParams;
-    const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value) as [string, string][]);
-    const turns = (await api<TurnRow[]>(`/turns?${params}`)) ?? [];
+export default async function Turns({ searchParams }: { searchParams: Promise<UrlQuery> }) {
+    const url = await searchParams;
+    const query: Query = { search: url.search ?? "", sort: url.sort ?? "startedAt", dir: url.dir ?? "desc" };
+    const turns = (await api<TurnRow[]>(`/turns?${new URLSearchParams(query)}`)) ?? [];
 
     return (
         <main className="page-column py-6">
@@ -69,8 +64,8 @@ export default async function Turns({ searchParams }: { searchParams: Promise<Qu
                                     {turn.sender ?? turn.eventType}
                                 </Link>
                             </td>
-                            <td className="truncate text-muted-foreground" title={turn.text ?? undefined}>
-                                {turn.text ?? turn.eventType}
+                            <td className="truncate text-muted-foreground" title={turn.text}>
+                                {turn.text}
                             </td>
                             <td className="truncate text-xs text-muted-foreground">{turn.scenarioId}</td>
                             <td className={`text-xs ${turn.outcome ? outcomeColour[turn.outcome] : ""}`}>{turn.outcome ?? "running"}</td>

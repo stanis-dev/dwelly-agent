@@ -1,42 +1,51 @@
-import { ChevronRightIcon } from "lucide-react";
-import { dollars, type Step } from "@/lib/api";
+"use client";
 
-function Json({ label, value }: { label: string; value: unknown }) {
-    if (value == null) return null;
-    return (
-        <details className="group">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-                <ChevronRightIcon className="size-3 transition-transform group-open:rotate-90" />
-                {label}
-            </summary>
-            <pre className="mt-1 mb-2 overflow-x-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
-        </details>
-    );
-}
+import { BugIcon } from "lucide-react";
+import { useState } from "react";
+import { RunDebug } from "@/components/run-debug";
+import { StepDetail } from "@/components/step-detail";
+import { stepLook } from "@/components/step-look";
+import { stepLines, type StepLine } from "@/lib/step-lines";
+import { dollars, stepsCost, type Turn } from "@/lib/api";
 
-export function TurnSteps({ steps }: { steps: Step[] }) {
+export function TurnSteps({ turn }: { turn: Turn }) {
+    const { steps } = turn;
+    const [open, setOpen] = useState<StepLine | null>(null);
+    const [debugging, setDebugging] = useState(false);
+
     return (
-        <ol className="mt-3 divide-y border-y">
-            {steps.map((step, i) => (
-                <li key={i} className="py-2">
-                    <div className="flex items-baseline gap-2">
-                        <span className="w-12 shrink-0 text-xs text-muted-foreground">{step.kind}</span>
-                        <span className="text-sm font-medium">{step.name}</span>
-                        {step.finishReason && <span className="text-xs text-muted-foreground">→ {step.finishReason}</span>}
-                        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                            {step.durationMs} ms
-                            {step.cost != null && ` · ${dollars(step.cost)}`}
-                        </span>
-                    </div>
-                    <div className="pl-14">
-                        {step.error && <p className="mt-1 text-xs text-destructive">{step.error}</p>}
-                        <div className="mt-1 flex flex-col gap-1">
-                            <Json label="input" value={step.input} />
-                            <Json label="output" value={step.output} />
-                        </div>
-                    </div>
-                </li>
-            ))}
-        </ol>
+        <section>
+            <div className="flex h-8 items-center gap-2 px-2">
+                <h3 className="text-sm font-medium">Steps</h3>
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">{dollars(stepsCost(steps))}</span>
+                <button
+                    onClick={() => setDebugging(true)}
+                    title="Debug this run"
+                    aria-label="Debug this run"
+                    className="-mr-1 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                    <BugIcon className="size-4" />
+                </button>
+            </div>
+            <ol className="mt-1 flex flex-col">
+                {stepLines(steps).map((line, i) => {
+                    const look = stepLook(line);
+                    return (
+                        <li key={i}>
+                            <button
+                                onClick={() => setOpen(line)}
+                                className={`grid w-full grid-cols-[16px_6rem_minmax(0,1fr)] items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted ${line.failed ? "bg-destructive/5 shadow-[inset_2px_0_0_var(--color-destructive)]" : ""}`}
+                            >
+                                <look.Icon className={`size-4 ${look.iconTone}`} />
+                                <span className={`truncate text-sm ${look.mono ? "font-mono" : "font-medium"}`}>{line.title}</span>
+                                <span className={`truncate text-sm ${line.failed ? "text-destructive" : "text-muted-foreground"}`}>{line.summary}</span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ol>
+            {open && <StepDetail line={open} onClose={() => setOpen(null)} />}
+            {debugging && <RunDebug turn={turn} onClose={() => setDebugging(false)} />}
+        </section>
     );
 }

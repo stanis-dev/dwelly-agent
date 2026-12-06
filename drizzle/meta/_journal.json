@@ -43,6 +43,27 @@
       "when": 1796510927076,
       "tag": "0005_turn_event",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796515116320,
+      "tag": "0006_drop_turn_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796544601303,
+      "tag": "0007_eval_results",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796545316349,
+      "tag": "0008_old_steps_to_telemetry_shape",
+      "breakpoints": true
     }
   ]
 }

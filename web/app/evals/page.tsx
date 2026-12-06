@@ -1,23 +1,22 @@
 "use client";
 
 import { CheckIcon, CircleIcon, CodeIcon, ScaleIcon, WrenchIcon, XIcon } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState, type PointerEvent } from "react";
 import { IncomingEvent, type EventView } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { dollars, outcomeColour, turnCost, turnDurationMs, type Turn } from "@/lib/api";
+import type { Turn } from "@/lib/api";
 
-type ToolCheck = { kind: "tool"; name: string; tool: string; params: Record<string, unknown>; returns?: Record<string, unknown>; calls: "some" | "only" | number };
+type ToolCheck = { kind: "tool"; name: string; tool: string; params: Record<string, unknown>; returns: Record<string, unknown>; calls: "some" | "only" | "never" };
 type Expectation = ToolCheck | { kind: "code"; name: string };
-type Verdict = Expectation & { passed: boolean; reason?: string };
-type Scenario = { id: string; group: string; name: string; event: EventView; expectations: Expectation[] };
+type Verdict = Expectation & { passed: boolean; reason: string | null };
 type Result = {
     passed: boolean;
-    expectations: Verdict[];
+    verdicts: Verdict[];
     turn: Turn;
 };
+type Scenario = { id: string; group: string; name: string; event: EventView; expectations: Expectation[]; lastResult: Result | null };
 type RunState = Result | "running" | Error | undefined;
 
 const finished = (state: RunState) =>
@@ -59,11 +58,12 @@ function Pairs({ of }: { of: Record<string, unknown> }) {
 }
 
 const callsLabel = (calls: ToolCheck["calls"]) =>
-    calls === "some" ? "" : calls === "only" ? "every call" : calls === 0 ? "never" : calls === 1 ? "once" : `${calls} times`;
+    ({ some: "", only: "every call", never: "never" })[calls];
 
 function ExpectedCall({ check }: { check: ToolCheck }) {
     const hasParams = Object.keys(check.params).length > 0;
-    const arrow = check.returns && <span className="text-muted-foreground"> → {"{"}</span>;
+    const hasReturns = Object.keys(check.returns).length > 0;
+    const arrow = hasReturns && <span className="text-muted-foreground"> → {"{"}</span>;
     return (
         <span className="flex items-start gap-2">
             <code className="block rounded bg-muted px-2 py-0.5 font-mono text-xs leading-5">
@@ -81,7 +81,7 @@ function ExpectedCall({ check }: { check: ToolCheck }) {
                         </div>
                     </>
                 )}
-                {check.returns && (
+                {hasReturns && (
                     <>
                         <Pairs of={check.returns} />
                         <div className="text-muted-foreground">{"}"}</div>
@@ -98,7 +98,7 @@ const headings = {
     code: { Icon: CodeIcon, label: "Code checks" },
 };
 
-function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kind"]; expectations: Expectation[]; verdicts?: Verdict[] }) {
+function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kind"]; expectations: Expectation[]; verdicts: Verdict[] }) {
     const ofKind = expectations.filter(e => e.kind === kind);
     if (!ofKind.length) return null;
     const { Icon, label } = headings[kind];
@@ -110,7 +110,7 @@ function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kin
             </p>
             <ul className="mt-1.5 flex flex-col gap-1.5">
                 {ofKind.map(e => {
-                    const verdict = verdicts?.find(v => v.name === e.name);
+                    const verdict = verdicts.find(v => v.name === e.name);
                     return (
                         <li key={e.name} className="flex items-start gap-2">
                             <span className="flex h-5 items-center">
@@ -169,8 +169,8 @@ function ScenarioDetail({
             </div>
             <IncomingEvent event={scenario.event} />
 
-            <Expectations kind="tool" expectations={scenario.expectations} verdicts={done?.expectations} />
-            <Expectations kind="code" expectations={scenario.expectations} verdicts={done?.expectations} />
+            <Expectations kind="tool" expectations={scenario.expectations} verdicts={done ? done.verdicts : []} />
+            <Expectations kind="code" expectations={scenario.expectations} verdicts={done ? done.verdicts : []} />
 
             {state instanceof Error && (
                 <p className="mt-2 text-sm text-destructive">{state.message}</p>
@@ -178,20 +178,7 @@ function ScenarioDetail({
 
             {done && (
                 <div className="mt-8 border-t pt-6">
-                    <h3 className="text-sm font-medium">
-                        Steps{" "}
-                        <Link href={`/turns/${done.turn.id}`} className="text-xs font-normal text-muted-foreground hover:text-foreground">
-                            open turn
-                        </Link>
-                    </h3>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                        <span className={done.turn.outcome ? outcomeColour[done.turn.outcome] : ""}>
-                            {done.turn.outcome ?? "running"}
-                        </span>
-                        {turnDurationMs(done.turn) != null && ` · ${turnDurationMs(done.turn)} ms`}
-                        {turnCost(done.turn) != null && ` · ${dollars(turnCost(done.turn))}`}
-                    </p>
-                    <TurnSteps steps={done.turn.steps} />
+                    <TurnSteps turn={done.turn} />
                 </div>
             )}
         </section>
@@ -207,7 +194,10 @@ export default function Evals() {
     useEffect(() => {
         fetch("/api/evals")
             .then(res => res.json())
-            .then(setScenarios);
+            .then((scenarios: Scenario[]) => {
+                setScenarios(scenarios);
+                setResults(Object.fromEntries(scenarios.map(c => [c.id, c.lastResult ?? undefined])));
+            });
     }, []);
 
     async function run(id: string) {
@@ -218,7 +208,7 @@ export default function Evals() {
             const result: Result = await res.json();
             setResults(r => ({ ...r, [id]: result }));
         } catch (error) {
-            setResults(r => ({ ...r, [id]: error as Error }));
+            setResults(r => ({ ...r, [id]: error instanceof Error ? error : new Error(String(error)) }));
         }
     }
 
