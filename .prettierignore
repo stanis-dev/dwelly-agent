@@ -5,3 +5,5 @@ pnpm-lock.yaml
 web/next-env.d.ts
 web/components/ui
 *.css
+.claude/skills
+.agents/skills

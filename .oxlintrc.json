@@ -9,7 +9,7 @@
     "suspicious": "error",
     "perf": "error"
   },
-  "ignorePatterns": ["**/.next/**", "drizzle/**", "web/next-env.d.ts"],
+  "ignorePatterns": ["**/.next/**", ".claude/skills/**", ".agents/skills/**", "drizzle/**", "web/next-env.d.ts"],
   "rules": {
     "curly": ["error", "all"],
     "project/if-lines": "error",
