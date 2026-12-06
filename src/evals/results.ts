@@ -4,9 +4,7 @@ import { evalResults, turns } from "../db/schema.ts";
 import { getTurn } from "../harness/trace.ts";
 import type { Turn, Verdict } from "./scenarios.ts";
 
-export const evalResult = (turn: Turn, verdicts: Verdict[]) => ({ passed: verdicts.every(v => v.passed), verdicts, turn });
-
-export type EvalResult = ReturnType<typeof evalResult>;
+const evalResult = (turn: Turn, verdicts: Verdict[]) => ({ passed: verdicts.every(v => v.passed), verdicts, turn });
 
 export function saveVerdicts(db: Db, turn: Turn, verdicts: Verdict[]) {
     db.insert(evalResults).values({ turnId: turn.id, verdicts }).run();

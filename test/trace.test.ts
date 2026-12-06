@@ -13,7 +13,11 @@ const leak = { title: "Water pouring through bathroom ceiling", urgency: "emerge
 const latestFirst: TurnQuery = { search: "", sort: "startedAt", dir: "desc" };
 const guardCallCost = (150 * 0.1 + 12 * 0.5) / 1_000_000;
 
-const screenedTurn = (db: Db, event: Event, scenarioId: string | null, afterScreen: () => void) =>
+const timesOut = () => {
+    throw new Error("model timed out");
+};
+
+const screenedTurn = (db: Db, { event, scenarioId }: { event: Event; scenarioId: string | null }, afterScreen: () => void) =>
     traceTurn(db, { event, scenarioId, model: "gpt-6-luna", system: "s" }, async () => {
         await screenMessage(event.text, guardSays(cleanVerdict, 0));
         afterScreen();
@@ -25,7 +29,12 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     const event = tenantEmail("Water is pouring through my bathroom ceiling!", "Emma Clarke");
     const { model, prompts } = scriptedModel([{ tool: "createCase", input: leak }, { text: "Opened an emergency case." }], 0);
 
-    const turnId = await handleEvent(db, { event, scenarioId: null, repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi)), guard: guardSays(cleanVerdict, 0) });
+    const turnId = await handleEvent(db, {
+        event,
+        scenarioId: null,
+        repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi)),
+        guard: guardSays(cleanVerdict, 0),
+    });
 
     const turn = getTurn(db, turnId);
     expect(turn).toMatchObject({ event, scenarioId: null, model: "gpt-6-luna", outcome: "handled", error: null });
@@ -36,7 +45,7 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
         ["tool", "createCase"],
         ["model", "repair-desk"],
     ]);
-    expect(turn?.steps[1]).toMatchObject({ model: "gpt-6-luna", inputTokens: 100, outputTokens: 10, cost: expect.closeTo(0.000015, 10) });
+    expect(turn?.steps[1]).toMatchObject({ model: "gpt-6-luna", inputTokens: 100, outputTokens: 10, cost: 0.000015 });
     expect(turn?.steps[2]).toMatchObject({ input: leak, output: { status: "open", urgency: "emergency" } });
     expect(JSON.stringify(prompts[0])).toContain("message.received");
 });
@@ -44,12 +53,9 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
 test("turns list one row per event, latest first, with sender, text and cost", async () => {
     const db = openDb(":memory:");
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-05T10:00:00Z") });
-    const timesOut = () => {
-        throw new Error("model timed out");
-    };
-    await screenedTurn(db, tenantEmail("My boiler is broken.", "Emma Clarke"), null, timesOut);
+    await screenedTurn(db, { event: tenantEmail("My boiler is broken.", "Emma Clarke"), scenarioId: null }, timesOut);
     vi.advanceTimersByTime(1000);
-    await screenedTurn(db, tenantEmail("The front door lock is stuck.", "Tomasz Nowak"), "stuck-lock", () => {});
+    await screenedTurn(db, { event: tenantEmail("The front door lock is stuck.", "Tomasz Nowak"), scenarioId: "stuck-lock" }, () => {});
 
     expect(listTurns(db, latestFirst).map(t => [t.sender, t.text, t.scenarioId, t.outcome, t.cost])).toEqual([
         ["Tomasz Nowak", "The front door lock is stuck.", "stuck-lock", "handled", expect.closeTo(guardCallCost, 10)],
@@ -67,7 +73,7 @@ test("each step is saved the moment it ends, so a turn cut off mid-way keeps wha
     const db = openDb(":memory:");
     let midway: ReturnType<typeof getTurn>;
 
-    await screenedTurn(db, tenantEmail("Hello", "Emma Clarke"), null, () => {
+    await screenedTurn(db, { event: tenantEmail("Hello", "Emma Clarke"), scenarioId: null }, () => {
         midway = getTurn(db, listTurns(db, latestFirst)[0].id);
     });
 

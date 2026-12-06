@@ -18,11 +18,7 @@ export function Nav() {
             <div className="page-column flex h-full items-center gap-5">
                 <DwellyLogo className="h-5 w-auto" />
                 {links.map(link => (
-                    <Link
-                        key={link.href}
-                        href={link.href}
-                        className={isActive(link.href) ? "text-foreground" : "text-muted-foreground hover:text-foreground"}
-                    >
+                    <Link key={link.href} href={link.href} className={isActive(link.href) ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
                         {link.label}
                     </Link>
                 ))}

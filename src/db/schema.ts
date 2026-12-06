@@ -41,7 +41,10 @@ export const turns = sqliteTable("turns", {
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
     outcome: text({ enum: outcomes }),
     error: text(),
-    steps: text({ mode: "json" }).$type<Step[]>().notNull().default(sql`'[]'`),
+    steps: text({ mode: "json" })
+        .$type<Step[]>()
+        .notNull()
+        .default(sql`'[]'`),
 });
 
 export const evalResults = sqliteTable("eval_results", {

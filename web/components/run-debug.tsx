@@ -42,7 +42,7 @@ function RunFacts({ turn }: { turn: Turn }) {
 export function RunDebug({ turn, onClose }: { turn: Turn; onClose: () => void }) {
     const [selected, setSelected] = useState(0);
     const place = timeline(turn);
-    const step = turn.steps[selected];
+    const selectedStep = turn.steps.at(selected);
 
     return (
         <Dialog.Root open onOpenChange={open => open || onClose()}>
@@ -90,9 +90,7 @@ export function RunDebug({ turn, onClose }: { turn: Turn; onClose: () => void })
                                 );
                             })}
                         </ol>
-                        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-                            {step && <StepBody step={step} decidedBy={null} />}
-                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{selectedStep && <StepBody step={selectedStep} decidedBy={null} />}</div>
                     </div>
                 </Dialog.Content>
             </Dialog.Portal>

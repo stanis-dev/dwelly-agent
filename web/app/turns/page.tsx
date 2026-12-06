@@ -1,14 +1,20 @@
 import Link from "next/link";
 import { SearchBox } from "@/components/search-box";
-import { api, dollars, outcomeColour, type TurnRow } from "@/lib/api";
+import { api, dollars, outcomeColour, TurnRows } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 function since(iso: string) {
     const seconds = (Date.now() - Date.parse(iso)) / 1000;
-    for (const [size, unit] of [[86400, "day"], [3600, "hour"], [60, "min"]] as const) {
+    for (const [size, unit] of [
+        [86400, "day"],
+        [3600, "hour"],
+        [60, "min"],
+    ] as const) {
         const n = Math.floor(seconds / size);
-        if (n >= 1) return unit === "min" ? `${n} min` : `${n} ${unit}${n > 1 ? "s" : ""}`;
+        if (n >= 1) {
+            return unit === "min" ? `${n} min` : `${n} ${unit}${n > 1 ? "s" : ""}`;
+        }
     }
     return "now";
 }
@@ -30,7 +36,7 @@ function SortHeader({ label, column, query }: { label: string; column: string; q
 export default async function Turns({ searchParams }: { searchParams: Promise<UrlQuery> }) {
     const url = await searchParams;
     const query: Query = { search: url.search ?? "", sort: url.sort ?? "startedAt", dir: url.dir ?? "desc" };
-    const turns = (await api<TurnRow[]>(`/turns?${new URLSearchParams(query)}`)) ?? [];
+    const turns = (await api(`/turns?${new URLSearchParams(query)}`, TurnRows)) ?? [];
 
     return (
         <main className="page-column py-6">
@@ -38,9 +44,7 @@ export default async function Turns({ searchParams }: { searchParams: Promise<Ur
                 <h1 className="text-lg font-medium">Turns</h1>
                 <SearchBox placeholder="Search sender or message" />
             </div>
-            {turns.length === 0 && (
-                <p className="text-sm text-muted-foreground">{query.search ? "No turn matches." : "No turns yet. Run an eval."}</p>
-            )}
+            {turns.length === 0 && <p className="text-sm text-muted-foreground">{query.search ? "No turn matches." : "No turns yet. Run an eval."}</p>}
             <table className="w-full table-fixed text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                     <tr className="*:py-1 *:pr-6 *:font-normal *:last:pr-0">

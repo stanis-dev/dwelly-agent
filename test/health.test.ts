@@ -11,7 +11,9 @@ beforeAll(() => {
     const model = scriptedModel([{ text: "unused" }], 0).model;
     server = createApp(openDb(":memory:"), { agent: model, guard: guardSays(cleanVerdict, 0), judge: model }).listen(0);
     const address = server.address();
-    if (address === null || typeof address === "string") throw new Error(`expected a TCP address, got ${address}`);
+    if (address === null || typeof address === "string") {
+        throw new Error(`expected a TCP address, got ${address}`);
+    }
     base = `http://localhost:${address.port}`;
 });
 

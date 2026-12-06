@@ -28,7 +28,9 @@ export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: s
         const json: unknown = await res.json().catch(() => null);
         if (!res.ok) {
             const refusal = WorldRefusal.safeParse(json);
-            if (!refusal.success) throw new WorldError(res.status, "unknown_error", null);
+            if (!refusal.success) {
+                throw new WorldError(res.status, "unknown_error", null);
+            }
             throw new WorldError(res.status, refusal.data.error, refusal.data.hint ?? null);
         }
         return json;

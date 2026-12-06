@@ -64,6 +64,13 @@
       "when": 1796545316349,
       "tag": "0008_old_steps_to_telemetry_shape",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796548040775,
+      "tag": "0009_old_events_get_text",
+      "breakpoints": true
     }
   ]
 }

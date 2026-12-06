@@ -9,8 +9,11 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
 
     function type(text: string) {
         const next = new URLSearchParams(params);
-        if (text) next.set("search", text);
-        else next.delete("search");
+        if (text) {
+            next.set("search", text);
+        } else {
+            next.delete("search");
+        }
         router.replace(`${path}?${next}`);
     }
 

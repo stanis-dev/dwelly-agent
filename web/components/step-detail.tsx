@@ -8,7 +8,11 @@ import type { StepLine } from "@/lib/step-lines";
 import { dollars, guardName, guardVerdict, timeOfDay, type Message, type ModelStep, type Step, type ToolStep } from "@/lib/api";
 
 function Json({ value }: { value: unknown }) {
-    return <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(value, null, 2)}</pre>;
+    return (
+        <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {JSON.stringify(value, null, 2)}
+        </pre>
+    );
 }
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
@@ -66,11 +70,21 @@ const timing = (step: Step): [string, ReactNode][] => [
 ];
 
 const toolFacts = (step: ToolStep): [string, ReactNode][] =>
-    step.error === null ? timing(step) : [...timing(step), ["Error", <span className="text-destructive">{step.error}</span>]];
+    step.error === null
+        ? timing(step)
+        : [
+              ...timing(step),
+              [
+                  "Error",
+                  <span key="error" className="text-destructive">
+                      {step.error}
+                  </span>,
+              ],
+          ];
 
 function ModelOutput({ step }: { step: ModelStep }) {
     const verdict = step.name === guardName ? guardVerdict(step) : null;
-    if (verdict)
+    if (verdict) {
         return (
             <Facts
                 facts={[
@@ -80,6 +94,7 @@ function ModelOutput({ step }: { step: ModelStep }) {
                 ]}
             />
         );
+    }
     return (
         <>
             {step.output.text && <p className="text-sm whitespace-pre-wrap">{step.output.text}</p>}
@@ -114,7 +129,7 @@ function DecidedBy({ step }: { step: ModelStep }) {
 }
 
 export function StepBody({ step, decidedBy }: { step: Step; decidedBy: ModelStep | null }) {
-    if (step.kind === "tool")
+    if (step.kind === "tool") {
         return (
             <>
                 <Facts facts={toolFacts(step)} />
@@ -127,6 +142,7 @@ export function StepBody({ step, decidedBy }: { step: Step; decidedBy: ModelStep
                 {decidedBy && <DecidedBy step={decidedBy} />}
             </>
         );
+    }
     return (
         <>
             <Facts facts={modelFacts(step)} />

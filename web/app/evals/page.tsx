@@ -2,46 +2,34 @@
 
 import { CheckIcon, CircleIcon, CodeIcon, ScaleIcon, WrenchIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type PointerEvent } from "react";
-import { IncomingEvent, type EventView } from "@/components/incoming-event";
+import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { Turn } from "@/lib/api";
+import { EvalResult, Scenarios, type Expectation, type Scenario, type ToolCheck, type Verdict } from "@/lib/api";
 
-type ToolCheck = { kind: "tool"; name: string; tool: string; params: Record<string, unknown>; returns: Record<string, unknown>; calls: "some" | "only" | "never" };
-type Expectation = ToolCheck | { kind: "code"; name: string };
-type Verdict = Expectation & { passed: boolean; reason: string | null };
-type Result = {
-    passed: boolean;
-    verdicts: Verdict[];
-    turn: Turn;
-};
-type Scenario = { id: string; group: string; name: string; event: EventView; expectations: Expectation[]; lastResult: Result | null };
-type RunState = Result | "running" | Error | undefined;
+type RunState = EvalResult | "running" | Error | undefined;
 
-const finished = (state: RunState) =>
-    state && state !== "running" && !(state instanceof Error) ? state : undefined;
+const finished = (state: RunState) => (state && state !== "running" && !(state instanceof Error) ? state : undefined);
 
 function VerdictMark({ passed }: { passed: boolean | undefined }) {
-    if (passed === undefined)
+    if (passed === undefined) {
         return <CircleIcon className="size-4 shrink-0 text-muted-foreground/50" />;
-    return passed ? (
-        <CheckIcon className="size-4 shrink-0 text-green-600 dark:text-green-400" />
-    ) : (
-        <XIcon className="size-4 shrink-0 text-destructive" />
-    );
+    }
+    return passed ? <CheckIcon className="size-4 shrink-0 text-green-600 dark:text-green-400" /> : <XIcon className="size-4 shrink-0 text-destructive" />;
 }
 
 const isJudged = (value: unknown): value is { $judge: string } => typeof value === "object" && value !== null && "$judge" in value;
 
 function Value({ value }: { value: unknown }) {
-    if (isJudged(value))
+    if (isJudged(value)) {
         return (
             <span className="font-sans text-violet-700 dark:text-violet-300">
                 <ScaleIcon className="mr-1 inline size-3 align-[-1px]" />
                 {value.$judge}
             </span>
         );
+    }
     return <span className="text-amber-700 dark:text-amber-300">{JSON.stringify(value)}</span>;
 }
 
@@ -57,8 +45,7 @@ function Pairs({ of }: { of: Record<string, unknown> }) {
     ));
 }
 
-const callsLabel = (calls: ToolCheck["calls"]) =>
-    ({ some: "", only: "every call", never: "never" })[calls];
+const callsLabel = (calls: ToolCheck["calls"]) => ({ some: "", only: "every call", never: "never" })[calls];
 
 function ExpectedCall({ check }: { check: ToolCheck }) {
     const hasParams = Object.keys(check.params).length > 0;
@@ -100,7 +87,9 @@ const headings = {
 
 function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kind"]; expectations: Expectation[]; verdicts: Verdict[] }) {
     const ofKind = expectations.filter(e => e.kind === kind);
-    if (!ofKind.length) return null;
+    if (!ofKind.length) {
+        return null;
+    }
     const { Icon, label } = headings[kind];
     return (
         <div className="mt-4">
@@ -132,38 +121,18 @@ function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kin
     );
 }
 
-function ScenarioDetail({
-    scenario,
-    state,
-    onRun,
-}: {
-    scenario: Scenario;
-    state: RunState;
-    onRun: () => void;
-}) {
+function ScenarioDetail({ scenario, state, onRun }: { scenario: Scenario; state: RunState; onRun: () => void }) {
     const done = finished(state);
     return (
         <section className="min-w-0 flex-1 overflow-y-auto py-6 pl-6">
             <div className="flex items-center gap-2">
                 <h2 className="text-sm font-medium">{scenario.name}</h2>
                 {done && (
-                    <span
-                        className={
-                            done.passed
-                                ? "text-xs text-green-600 dark:text-green-400"
-                                : "text-xs text-destructive"
-                        }
-                    >
+                    <span className={done.passed ? "text-xs text-green-600 dark:text-green-400" : "text-xs text-destructive"}>
                         {done.passed ? "passed" : "failed"}
                     </span>
                 )}
-                <Button
-                    size="sm"
-                    variant="outline"
-                    className="ml-auto"
-                    disabled={state === "running"}
-                    onClick={onRun}
-                >
+                <Button size="sm" variant="outline" className="ml-auto" disabled={state === "running"} onClick={onRun}>
                     {state === "running" ? <Spinner /> : "Run"}
                 </Button>
             </div>
@@ -172,9 +141,7 @@ function ScenarioDetail({
             <Expectations kind="tool" expectations={scenario.expectations} verdicts={done ? done.verdicts : []} />
             <Expectations kind="code" expectations={scenario.expectations} verdicts={done ? done.verdicts : []} />
 
-            {state instanceof Error && (
-                <p className="mt-2 text-sm text-destructive">{state.message}</p>
-            )}
+            {state instanceof Error && <p className="mt-2 text-sm text-destructive">{state.message}</p>}
 
             {done && (
                 <div className="mt-8 border-t pt-6">
@@ -192,20 +159,23 @@ export default function Evals() {
     const [sidebarWidth, setSidebarWidth] = useState(280);
 
     useEffect(() => {
-        fetch("/api/evals")
-            .then(res => res.json())
-            .then((scenarios: Scenario[]) => {
-                setScenarios(scenarios);
-                setResults(Object.fromEntries(scenarios.map(c => [c.id, c.lastResult ?? undefined])));
-            });
+        async function loadScenarios() {
+            const res = await fetch("/api/evals");
+            const loaded = Scenarios.parse(await res.json());
+            setScenarios(loaded);
+            setResults(Object.fromEntries(loaded.map(c => [c.id, c.lastResult ?? undefined])));
+        }
+        void loadScenarios();
     }, []);
 
     async function run(id: string) {
         setResults(r => ({ ...r, [id]: "running" }));
         try {
             const res = await fetch(`/api/evals/${id}/run`, { method: "POST" });
-            if (!res.ok) throw new Error(`run answered ${res.status}`);
-            const result: Result = await res.json();
+            if (!res.ok) {
+                throw new Error(`run answered ${res.status}`);
+            }
+            const result = EvalResult.parse(await res.json());
             setResults(r => ({ ...r, [id]: result }));
         } catch (error) {
             setResults(r => ({ ...r, [id]: error instanceof Error ? error : new Error(String(error)) }));
@@ -214,26 +184,19 @@ export default function Evals() {
 
     function dragSidebarEdge(event: PointerEvent<HTMLDivElement>) {
         const left = event.currentTarget.previousElementSibling?.getBoundingClientRect().left ?? 0;
-        if (event.buttons === 1)
+        if (event.buttons === 1) {
             setSidebarWidth(Math.min(640, Math.max(200, event.clientX - left)));
+        }
     }
 
-    const selected = scenarios.find(c => c.id === selectedId) ?? scenarios[0];
+    const selected = scenarios.find(c => c.id === selectedId) ?? scenarios.at(0);
 
     return (
         <main className="page-column flex h-full">
-            <aside
-                style={{ width: sidebarWidth }}
-                className="flex shrink-0 flex-col gap-1 overflow-y-auto py-6 pr-3"
-            >
+            <aside style={{ width: sidebarWidth }} className="flex shrink-0 flex-col gap-1 overflow-y-auto py-6 pr-3">
                 <div className="mb-2 flex items-center">
                     <h1 className="text-lg font-medium">Evals</h1>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        className="ml-auto"
-                        onClick={() => scenarios.forEach(c => run(c.id))}
-                    >
+                    <Button size="sm" variant="outline" className="ml-auto" onClick={() => scenarios.forEach(c => run(c.id))}>
                         Run all
                     </Button>
                 </div>
@@ -241,10 +204,8 @@ export default function Evals() {
                     const state = results[c.id];
                     return (
                         <div key={c.id} className="contents">
-                            {c.group !== scenarios[i - 1]?.group && (
-                                <h2 className="mt-3 px-2 text-xs text-muted-foreground first:mt-0">
-                                    {c.group}
-                                </h2>
+                            {(i === 0 || c.group !== scenarios[i - 1].group) && (
+                                <h2 className="mt-3 px-2 text-xs text-muted-foreground first:mt-0">{c.group}</h2>
                             )}
                             <button
                                 onClick={() => setSelectedId(c.id)}
@@ -254,11 +215,7 @@ export default function Evals() {
                                 {state === "running" ? (
                                     <Spinner className="shrink-0" />
                                 ) : (
-                                    <VerdictMark
-                                        passed={
-                                            state instanceof Error ? false : finished(state)?.passed
-                                        }
-                                    />
+                                    <VerdictMark passed={state instanceof Error ? false : finished(state)?.passed} />
                                 )}
                                 <span className="truncate">{c.name}</span>
                             </button>
@@ -273,13 +230,7 @@ export default function Evals() {
                 onPointerMove={dragSidebarEdge}
                 className="w-1.5 shrink-0 cursor-col-resize select-none border-l hover:bg-muted"
             />
-            {selected && (
-                <ScenarioDetail
-                    scenario={selected}
-                    state={results[selected.id]}
-                    onRun={() => run(selected.id)}
-                />
-            )}
+            {selected && <ScenarioDetail scenario={selected} state={results[selected.id]} onRun={() => run(selected.id)} />}
         </main>
     );
 }

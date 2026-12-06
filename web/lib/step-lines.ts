@@ -20,9 +20,11 @@ const params = (input: unknown) =>
 
 function guardLine(step: ModelStep): StepLine {
     const verdict = guardVerdict(step);
-    const failed = verdict ? verdict.flagged : false;
-    const summary = verdict ? (failed ? `${verdict.category}: ${verdict.reason}` : "") : step.output.text;
-    return { kind: "guard", title: "Guard", summary, failed, step, decidedBy: null };
+    if (!verdict) {
+        return { kind: "guard", title: "Guard", summary: step.output.text, failed: false, step, decidedBy: null };
+    }
+    const summary = verdict.flagged ? `${verdict.category}: ${verdict.reason}` : "";
+    return { kind: "guard", title: "Guard", summary, failed: verdict.flagged, step, decidedBy: null };
 }
 
 function toolLine(step: ToolStep, decidedBy: ModelStep | null): StepLine {
@@ -33,7 +35,9 @@ function callsThatNeverRan(step: ModelStep, ran: ToolStep[]) {
     const left = ran.map(tool => tool.name);
     return step.output.toolCalls.filter(call => {
         const i = left.indexOf(call.tool);
-        if (i === -1) return true;
+        if (i === -1) {
+            return true;
+        }
         left.splice(i, 1);
         return false;
     });
@@ -61,7 +65,9 @@ const hasDecider = (steps: Step[], i: number) => {
 
 export const stepLines = (steps: Step[]): StepLine[] =>
     steps.flatMap((step, i) => {
-        if (step.kind === "tool") return hasDecider(steps, i) ? [] : [toolLine(step, null)];
+        if (step.kind === "tool") {
+            return hasDecider(steps, i) ? [] : [toolLine(step, null)];
+        }
         return isAgent(step) ? agentLines(step, toolsRunAfter(steps, i)) : [guardLine(step)];
     });
 
@@ -71,4 +77,9 @@ function rawAgentLine(step: ModelStep): StepLine {
     return { kind: "agent", title: "Agent", summary, failed: false, step, decidedBy: null };
 }
 
-export const rawStepLine = (step: Step): StepLine => (step.kind === "tool" ? toolLine(step, null) : isAgent(step) ? rawAgentLine(step) : guardLine(step));
+export function rawStepLine(step: Step): StepLine {
+    if (step.kind === "tool") {
+        return toolLine(step, null);
+    }
+    return isAgent(step) ? rawAgentLine(step) : guardLine(step);
+}

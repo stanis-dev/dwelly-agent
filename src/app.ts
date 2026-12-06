@@ -11,6 +11,20 @@ import { lastResult } from "./evals/results.ts";
 import { createRepairDesk } from "./agent/repair-desk.ts";
 import { evalWorld, fakeWorldApi } from "./evals/fake-world-api.ts";
 
+// oxlint-disable-next-line max-params -- Express takes a handler as an error handler only when it has four parameters.
+const onError: ErrorRequestHandler = (err, _req, res, next) => {
+    if (res.headersSent) {
+        next(err);
+        return;
+    }
+    if (err instanceof ZodError) {
+        res.status(400).json({ error: "bad request", message: err.message });
+        return;
+    }
+    console.error(err);
+    res.status(500).json({ error: "internal error" });
+};
+
 export function createApp(db: Db, models: Models) {
     const evalModels = { repairDesk: createRepairDesk(models.agent, evalWorld(fakeWorldApi)), guard: models.guard, judge: models.judge };
     const app = express();
@@ -48,7 +62,9 @@ export function createApp(db: Db, models: Models) {
                 name: c.name,
                 event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: c.event.text },
                 expectations: c.expectations.map(e =>
-                    e.kind === "tool" ? { kind: e.kind, name: e.name, tool: e.tool, params: e.params, returns: e.returns, calls: e.calls } : { kind: e.kind, name: e.name }
+                    e.kind === "tool"
+                        ? { kind: e.kind, name: e.name, tool: e.tool, params: e.params, returns: e.returns, calls: e.calls }
+                        : { kind: e.kind, name: e.name }
                 ),
                 lastResult: lastResult(db, c.id),
             }))
@@ -64,14 +80,6 @@ export function createApp(db: Db, models: Models) {
         res.json(await runScenario(db, scenario, evalModels));
     });
 
-    const onError: ErrorRequestHandler = (err, _req, res, _next) => {
-        if (err instanceof ZodError) {
-            res.status(400).json({ error: "bad request", message: err.message });
-            return;
-        }
-        console.error(err);
-        res.status(500).json({ error: "internal error" });
-    };
     app.use(onError);
 
     return app;

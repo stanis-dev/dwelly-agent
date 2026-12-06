@@ -4,7 +4,7 @@ import { Event, guessedPayloadTextKey } from "../world/schemas.ts";
 
 export type Turn = NonNullable<ReturnType<typeof getTurn>>;
 
-export const scenarioGroups = ["happy path", "guards"] as const;
+const scenarioGroups = ["happy path", "guards"] as const;
 
 export type Scenario = {
     id: string;
@@ -16,15 +16,15 @@ export type Scenario = {
 
 export type Expectation = ToolCheck | CodeCheck;
 export type Verdict = { kind: Expectation["kind"]; name: string; passed: boolean; reason: string | null };
-export type CodeCheck = { kind: "code"; name: string; check: (turn: Turn) => boolean };
+type CodeCheck = { kind: "code"; name: string; check: (turn: Turn) => boolean };
 
-export const toolNames = ["createCase", "updateCase", "createWorkOrder", "updateWorkOrder", "messageActor"] as const;
-export type ToolName = (typeof toolNames)[number];
+const toolNames = ["createCase", "updateCase", "createWorkOrder", "updateWorkOrder", "messageActor"] as const;
+type ToolName = (typeof toolNames)[number];
 
 export type Judged = { $judge: string };
 export const judged = (criterion: string): Judged => ({ $judge: criterion });
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-export const isJudged = (value: unknown): value is Judged => isRecord(value) && typeof value.$judge === "string";
+const isJudged = (value: unknown): value is Judged => isRecord(value) && typeof value.$judge === "string";
 
 export type ToolCheck = {
     kind: "tool";
@@ -50,8 +50,12 @@ const fitsCheck = (check: ToolCheck) => (step: ToolStep) => matches(step.input, 
 
 export function checkTool(check: ToolCheck, turn: Turn) {
     const steps = toolSteps(check, turn);
-    if (check.calls === "some") return steps.some(fitsCheck(check));
-    if (check.calls === "only") return steps.every(step => matches(step.input, check.params));
+    if (check.calls === "some") {
+        return steps.some(fitsCheck(check));
+    }
+    if (check.calls === "only") {
+        return steps.every(step => matches(step.input, check.params));
+    }
     return !steps.some(step => matches(step.input, check.params));
 }
 

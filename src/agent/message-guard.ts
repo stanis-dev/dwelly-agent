@@ -24,7 +24,7 @@ Give a one-sentence reason in English.`;
 export async function screenMessage(text: string, model: Model) {
     const result = await generateText({
         model: model.languageModel,
-        system: screenPrompt,
+        instructions: screenPrompt,
         prompt: text,
         output: Output.object({ schema: verdictSchema }),
         telemetry: traced("message-guard"),

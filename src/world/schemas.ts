@@ -1,18 +1,11 @@
 import { z } from "zod";
 
-export const Urgency = z.enum(["low", "medium", "high", "emergency"]);
-export type Urgency = z.infer<typeof Urgency>;
-
-export const CaseStatus = z.enum(["open", "in_progress", "resolved", "closed"]);
-export type CaseStatus = z.infer<typeof CaseStatus>;
+const Urgency = z.enum(["low", "medium", "high", "emergency"]);
+const CaseStatus = z.enum(["open", "in_progress", "resolved", "closed"]);
 
 const dateTime = z.iso.datetime({ offset: true });
-
-export const Actor = z.object({ id: z.string(), role: z.string(), name: z.string() });
-export type Actor = z.infer<typeof Actor>;
-
-export const EventType = z.enum(["message.received", "work_order.accepted", "work_order.declined"]);
-export type EventType = z.infer<typeof EventType>;
+const Actor = z.object({ id: z.string(), role: z.string(), name: z.string() });
+const EventType = z.enum(["message.received", "work_order.accepted", "work_order.declined"]);
 
 export const guessedPayloadTextKey = "body";
 
@@ -32,12 +25,11 @@ export const Event = z
         return { ...event, text: typeof text === "string" ? text : JSON.stringify(event.payload) };
     });
 export type Event = z.infer<typeof Event>;
-export type KnownEvent = Event & { type: EventType };
+export type KnownEvent = Event & { type: z.infer<typeof EventType> };
 
 export function isKnownEvent(event: Event): event is KnownEvent {
     return EventType.safeParse(event.type).success;
 }
-
 
 export const WorldRefusal = z.object({ error: z.string(), hint: z.string().optional() });
 

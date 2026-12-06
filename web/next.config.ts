@@ -6,9 +6,7 @@ const untilNextIssue100267IsFixedNoReloadLoop = { experimental: { turbopackFileS
 
 const config: NextConfig = {
     ...untilNextIssue100267IsFixedNoReloadLoop,
-    async rewrites() {
-        return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
-    },
+    rewrites: () => Promise.resolve([{ source: "/api/:path*", destination: `${apiUrl}/:path*` }]),
 };
 
 export default config;

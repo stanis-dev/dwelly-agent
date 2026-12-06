@@ -13,9 +13,7 @@ const caseInput = CaseCreate.extend({
     description: CaseCreate.shape.description.describe(
         "What the tenant reported, in a few sentences, then one sentence on why the case has this urgency. The landlord reads it."
     ),
-    property_id: CaseCreate.shape.property_id.describe(
-        "Only when the tenant's message gives it. Leave it out otherwise."
-    ),
+    property_id: CaseCreate.shape.property_id.describe("Only when the tenant's message gives it. Leave it out otherwise."),
 });
 
 const worldContext = z.object({ world: z.custom<World>() });

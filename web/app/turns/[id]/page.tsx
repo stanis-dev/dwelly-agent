@@ -2,14 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
-import { api, dayAndTime, outcomeColour, turnDurationMs, type Turn } from "@/lib/api";
+import { api, dayAndTime, outcomeColour, turnDurationMs, Turn } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export default async function TurnPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const turn = await api<Turn>(`/turns/${id}`);
-    if (!turn) notFound();
+    const turn = await api(`/turns/${id}`, Turn);
+    if (!turn) {
+        notFound();
+    }
 
     return (
         <main className="page-column py-6">

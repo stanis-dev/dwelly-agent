@@ -1,0 +1,7 @@
+node_modules
+.next
+drizzle
+pnpm-lock.yaml
+web/next-env.d.ts
+web/components/ui
+*.css

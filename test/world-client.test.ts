@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 import { handleEvent } from "../src/agent/handle-event.ts";
 import { createRepairDesk } from "../src/agent/repair-desk.ts";
 import { getTurn } from "../src/harness/trace.ts";
@@ -23,7 +24,7 @@ const created = {
 };
 
 const answering = (status: number, body: unknown) =>
-    vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+    vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })));
 
 describe("httpWorld", () => {
     it("posts the case with the session's token and returns the world's case", async () => {
@@ -51,14 +52,14 @@ describe("httpWorld", () => {
     it("sends nothing when the body breaks the spec", async () => {
         const fetch = answering(201, created);
         const world = httpWorld({ baseUrl: "https://world.test", token: "tok", fetch });
-        await expect(world.createCase({ ...leak, title: "" })).rejects.toThrow();
+        await expect(world.createCase({ ...leak, title: "" })).rejects.toThrow(ZodError);
         expect(fetch).not.toHaveBeenCalled();
     });
 });
 
 it("the agent's createCase call lands in the world and in the turn's steps", async () => {
     const db = openDb(":memory:");
-    const worldApi = vi.fn(fakeWorldApi);
+    const worldApi = vi.fn<typeof fetch>(fakeWorldApi);
     const { model } = scriptedModel([{ tool: "createCase", input: leak }, { text: "I've opened an emergency case." }], 0);
 
     const turnId = await handleEvent(db, {
@@ -69,5 +70,10 @@ it("the agent's createCase call lands in the world and in the turn's steps", asy
     });
 
     expect(worldApi).toHaveBeenCalledOnce();
-    expect(getTurn(db, turnId)?.steps.find(s => s.kind === "tool")).toMatchObject({ name: "createCase", input: leak, output: { status: "open", urgency: "emergency" }, error: null });
+    expect(getTurn(db, turnId)?.steps.find(s => s.kind === "tool")).toMatchObject({
+        name: "createCase",
+        input: leak,
+        output: { status: "open", urgency: "emergency" },
+        error: null,
+    });
 });

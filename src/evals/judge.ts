@@ -10,7 +10,7 @@ Pass it only when the text plainly meets the criterion. Give a one-sentence reas
 export async function judge(model: Model, criterion: string, text: string) {
     const result = await generateText({
         model: model.languageModel,
-        system: judgePrompt,
+        instructions: judgePrompt,
         prompt: `Criterion: ${criterion}\n\nText:\n${text}`,
         output: Output.object({ schema: verdictSchema }),
     });

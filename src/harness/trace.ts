@@ -8,8 +8,9 @@ import { ModelId } from "./model.ts";
 import { turns, type Outcome, type Step } from "../db/schema.ts";
 import type { Event } from "../world/schemas.ts";
 
-export const promptVersion = (prompt: string) =>
-    createHash("sha256").update(prompt).digest("hex").slice(0, 8);
+const promptVersion = (prompt: string) => createHash("sha256").update(prompt).digest("hex").slice(0, 8);
+
+const toolCall = (part: { toolName: string; input: unknown }) => ({ tool: part.toolName, input: part.input });
 
 const isoTimeMsAgo = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -19,7 +20,9 @@ const openTurn = new AsyncLocalStorage<OpenTurn>();
 
 const inOpenTurn = (record: (turn: OpenTurn) => void) => {
     const turn = openTurn.getStore();
-    if (turn) record(turn);
+    if (turn) {
+        record(turn);
+    }
 };
 
 const turnSteps: Telemetry = {
@@ -36,14 +39,8 @@ const turnSteps: Telemetry = {
                 model,
                 input: turn.modelInputs.get(call.callId) ?? [],
                 output: {
-                    text: call.content
-                        .flatMap(part => (part.type === "text" ? [part.text] : []))
-                        .join(""),
-                    toolCalls: call.content.flatMap(part =>
-                        part.type === "tool-call"
-                            ? [{ tool: part.toolName, input: part.input }]
-                            : []
-                    ),
+                    text: call.content.flatMap(part => (part.type === "text" ? [part.text] : [])).join(""),
+                    toolCalls: call.content.flatMap(part => (part.type === "tool-call" ? [toolCall(part)] : [])),
                 },
                 finishReason: call.finishReason,
                 startedAt: isoTimeMsAgo(call.performance.responseTimeMs),
@@ -78,11 +75,7 @@ export const traced = (functionId: string): TelemetryOptions => ({
 
 type TurnStart = { event: Event; scenarioId: string | null; model: ModelId; system: string };
 
-export async function traceTurn(
-    db: Db,
-    turn: TurnStart,
-    handle: () => Promise<Exclude<Outcome, "error">>
-) {
+export async function traceTurn(db: Db, turn: TurnStart, handle: () => Promise<Exclude<Outcome, "error">>) {
     const turnId = randomUUID();
     db.insert(turns)
         .values({
@@ -137,10 +130,10 @@ export type TurnQuery = {
 const turnListLimit = 50;
 
 export function listTurns(db: Db, { search, sort, dir }: TurnQuery) {
-    const cost = sql<number>`coalesce((select sum(json_extract(step.value, '$.cost')) from json_each(${turns.steps}) as step), 0)`;
+    const totalCost = sql<number>`coalesce((select sum(json_extract(step.value, '$.cost')) from json_each(${turns.steps}) as step), 0)`;
     const sender = sql<string | null>`json_extract(${turns.event}, '$.actor.name')`;
     const text = sql<string>`json_extract(${turns.event}, '$.text')`;
-    const sortBy = { startedAt: turns.startedAt, cost }[sort];
+    const sortBy = { startedAt: turns.startedAt, cost: totalCost }[sort];
 
     return db
         .select({
@@ -152,7 +145,7 @@ export function listTurns(db: Db, { search, sort, dir }: TurnQuery) {
             text,
             startedAt: turns.startedAt,
             outcome: turns.outcome,
-            cost,
+            cost: totalCost,
         })
         .from(turns)
         .where(search ? or(like(sender, `%${search}%`), like(text, `%${search}%`)) : undefined)
