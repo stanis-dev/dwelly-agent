@@ -1,0 +1,28 @@
+{
+  "actors": {
+    "ada": { "name": "Ada Bell" },
+    "bilal": { "name": "Bilal Reed" },
+    "ruth": { "name": "Ruth Lake" },
+    "lee": { "name": "Lee Finch" }
+  },
+  "events": [
+    { "from": "ada", "body": "I'm in Flat 4 at 12 Larch Walk. The pipe beneath my kitchen sink is dripping into a bowl. The back of the cupboard feels damp." },
+    {
+      "from": "ruth",
+      "body": "Flat 8 at 7 Dock Street here. The inside of my hallway cupboard door has a little patch of chipped paint. Can someone note it for the next redecoration?"
+    },
+    {
+      "from": "bilal",
+      "body": "I'm in Flat 3 at 12 Larch Walk, directly underneath Ada in Flat 4. Water is coming through my kitchen ceiling below her leaking sink. She told me she already reported it. It's away from the lights."
+    },
+    {
+      "from": "ada",
+      "body": "Ada again, Flat 4, 12 Larch Walk. It's the grey U-bend under my sink. I've stopped using the tap. Bilal downstairs says the water has stopped coming through his ceiling. When can someone come?"
+    },
+    {
+      "from": "lee",
+      "body": "My door buzzer at Flat 6, 40 Willow Mews has gone silent. My neighbour's works and I can still use my keys, but visitors can't ring my flat. Can it be repaired?"
+    },
+    { "type": "building.notice", "payload": { "address": "40 Willow Mews", "notice": "The caretaker holds the key to the intercom cupboard." } }
+  ]
+}
