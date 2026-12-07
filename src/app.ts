@@ -8,8 +8,6 @@ import type { Db } from "./db/client.ts";
 import { scenarios } from "./evals/scenarios.ts";
 import { runScenario } from "./evals/run.ts";
 import { lastResult } from "./evals/results.ts";
-import { createRepairDesk } from "./agent/repair-desk.ts";
-import { evalWorld, fakeWorldApi } from "./evals/fake-world-api.ts";
 
 // oxlint-disable-next-line max-params -- Express takes a handler as an error handler only when it has four parameters.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {
@@ -26,7 +24,6 @@ const onError: ErrorRequestHandler = (err, _req, res, next) => {
 };
 
 export function createApp(db: Db, models: Models) {
-    const evalModels = { repairDesk: createRepairDesk(models.agent, evalWorld(fakeWorldApi)), guard: models.guard, judge: models.judge };
     const app = express();
     app.use(express.json({ limit: "1mb" }));
 
@@ -59,13 +56,10 @@ export function createApp(db: Db, models: Models) {
             scenarios.map(c => ({
                 id: c.id,
                 group: c.group,
+                case: c.case,
                 name: c.name,
                 event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: c.event.text },
-                expectations: c.expectations.map(e =>
-                    e.kind === "tool"
-                        ? { kind: e.kind, name: e.name, tool: e.tool, params: e.params, returns: e.returns, calls: e.calls }
-                        : { kind: e.kind, name: e.name }
-                ),
+                expectations: c.expectations.map(e => (e.kind === "code" ? { kind: e.kind, name: e.name } : e)),
                 lastResult: lastResult(db, c.id),
             }))
         );
@@ -77,7 +71,7 @@ export function createApp(db: Db, models: Models) {
             res.status(404).json({ error: "no such eval case" });
             return;
         }
-        res.json(await runScenario(db, scenario, evalModels));
+        res.json(await runScenario(db, scenario, models));
     });
 
     app.use(onError);

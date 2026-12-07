@@ -73,9 +73,15 @@ export const traced = (functionId: string): TelemetryOptions => ({
     functionId,
 });
 
+export async function collectSteps<T>(work: () => Promise<T>) {
+    const steps: Step[] = [];
+    const result = await openTurn.run({ addStep: step => steps.push(step), modelInputs: new Map() }, work);
+    return { result, steps };
+}
+
 type TurnStart = { event: Event; scenarioId: string | null; model: ModelId; system: string };
 
-export async function traceTurn(db: Db, turn: TurnStart, handle: () => Promise<Exclude<Outcome, "error">>) {
+export async function traceTurn(db: Db, turn: TurnStart, handle: (turnId: string) => Promise<Exclude<Outcome, "error">>) {
     const turnId = randomUUID();
     db.insert(turns)
         .values({
@@ -104,7 +110,7 @@ export async function traceTurn(db: Db, turn: TurnStart, handle: () => Promise<E
 
     try {
         end({
-            outcome: await openTurn.run({ addStep, modelInputs: new Map() }, handle),
+            outcome: await openTurn.run({ addStep, modelInputs: new Map() }, () => handle(turnId)),
             error: null,
         });
     } catch (error) {

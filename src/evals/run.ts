@@ -1,41 +1,56 @@
 import { handleEvent } from "../agent/handle-event.ts";
-import { getTurn } from "../harness/trace.ts";
-import type { Db } from "../db/client.ts";
-import type { Model } from "../harness/model.ts";
-import type { RepairDesk } from "../agent/repair-desk.ts";
-import { checkTool, judgedTexts, type Expectation, type Scenario, type Turn, type Verdict } from "./scenarios.ts";
-import { saveVerdicts } from "./results.ts";
+import { createRepairDesk } from "../agent/repair-desk.ts";
+import { readState, writeState, type State } from "../agent/state.ts";
+import { openDb, type Db } from "../db/client.ts";
+import type { Model, Models } from "../harness/model.ts";
+import { stepsCost } from "../harness/cost.ts";
+import { collectSteps, getTurn } from "../harness/trace.ts";
+import { evalWorld, fakeWorldApi } from "./fake-world-api.ts";
 import { judge } from "./judge.ts";
+import { saveVerdicts } from "./results.ts";
+import { inspectState, inspectTool, type Expectation, type Field, type FieldVerdict, type Scenario, type Turn, type Verdict } from "./scenarios.ts";
 
-export type EvalModels = { repairDesk: RepairDesk; guard: Model; judge: Model };
-
-export async function runScenario(db: Db, scenario: Scenario, { repairDesk, guard, judge: judgeModel }: EvalModels) {
-    const turnId = await handleEvent(db, { event: scenario.event, scenarioId: scenario.id, repairDesk, guard });
-    const turn = getTurn(db, turnId);
-    if (!turn) {
-        throw new Error(`turn ${turnId} left no trace`);
-    }
-
-    const verdicts = await Promise.all(scenario.expectations.map(e => verdict(e, turn, judgeModel)));
-    return saveVerdicts(db, turn, verdicts);
+function stateDbWith(startingState: State) {
+    const stateDb = openDb(":memory:");
+    writeState(stateDb, startingState);
+    return stateDb;
 }
 
-async function verdict(expectation: Expectation, turn: Turn, judgeModel: Model): Promise<Verdict> {
+export async function runScenario(db: Db, scenario: Scenario, models: Models) {
+    const stateDb = stateDbWith(scenario.startingState);
+    try {
+        const repairDesk = createRepairDesk(models.agent, evalWorld(fakeWorldApi), stateDb);
+        const turnId = await handleEvent(db, { event: scenario.event, scenarioId: scenario.id, repairDesk, guard: models.guard });
+        const turn = getTurn(db, turnId);
+        if (!turn) {
+            throw new Error(`turn ${turnId} left no trace`);
+        }
+
+        const ended = { turn, state: readState(stateDb) };
+        const judging = await collectSteps(() => Promise.all(scenario.expectations.map(e => verdict(e, ended, models.judge))));
+        return saveVerdicts(db, turn, { verdicts: judging.result, judgeCost: stepsCost(judging.steps) });
+    } finally {
+        stateDb.$client.close();
+    }
+}
+
+async function fieldVerdict(field: Field, judgeModel: Model): Promise<FieldVerdict> {
+    if ("passed" in field) {
+        return { ...field, reason: null };
+    }
+    const { criterion, ...judged } = field;
+    if (judged.got === null) {
+        return { ...judged, passed: false, reason: "Nothing to judge." };
+    }
+    return { ...judged, ...(await judge(judgeModel, criterion, judged.got)) };
+}
+
+async function verdict(expectation: Expectation, { turn, state }: { turn: Turn; state: State }, judgeModel: Model): Promise<Verdict> {
     const { kind, name } = expectation;
     if (kind === "code") {
-        return { kind, name, passed: expectation.check(turn), reason: null };
+        return { kind, name, passed: expectation.check(turn), reason: null, fields: [] };
     }
-    if (!checkTool(expectation, turn)) {
-        return { kind, name, passed: false, reason: null };
-    }
-    const verdicts = await Promise.all(
-        judgedTexts(expectation, turn).map(async ({ key, criterion, text }) => {
-            if (text === null) {
-                return { passed: false, reason: `${key}: nothing to judge.` };
-            }
-            const { passed, reason } = await judge(judgeModel, criterion, text);
-            return { passed, reason: `${key}: ${reason}` };
-        })
-    );
-    return { kind, name, passed: verdicts.every(v => v.passed), reason: verdicts.map(v => v.reason).join(" ") || null };
+    const { failure, fields: found } = kind === "tool" ? inspectTool(expectation, turn) : inspectState(expectation, state);
+    const fields = await Promise.all(found.map(field => fieldVerdict(field, judgeModel)));
+    return { kind, name, passed: !failure && fields.every(field => field.passed), reason: failure, fields };
 }
