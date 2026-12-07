@@ -1,28 +1,53 @@
 import type { Db } from "../db/client.ts";
-import { screenMessage } from "./message-guard.ts";
+import { screenMessage, type MessageVerdict } from "./message-guard.ts";
 import type { Model } from "../harness/model.ts";
 import { runAgent, type Agent } from "./agent.ts";
-import { saveReceivedMessage } from "../db/messages.ts";
+import { fileUnderSendersCase, saveReceivedMessage } from "../db/messages.ts";
 import { systemPrompt } from "./system-prompt.ts";
 import type { Event } from "../world/schemas.ts";
 import { traceTurn } from "../harness/trace.ts";
+
+type EscalationDecision =
+    | { status: "escalated"; escalationReason: string; turnId: string }
+    | { status: "flagged"; escalationReason: string; guardCategory: MessageVerdict["category"]; turnId: string };
 
 type HandleEventInput = {
     event: Event;
     scenarioId: string | null;
     agent: Agent;
     guard: Model;
+    recordEscalation?: (decision: EscalationDecision) => void;
 };
 
-export function handleEvent(db: Db, { event, scenarioId, agent, guard }: HandleEventInput) {
+export function handleEvent(db: Db, { event, scenarioId, agent, guard, recordEscalation }: HandleEventInput) {
     return traceTurn(db, { event, scenarioId, model: agent.model.id, system: systemPrompt }, async turnId => {
-        const verdict = await screenMessage(event.text, guard);
+        const verdict = await screenMessage(JSON.stringify(event), guard);
         if (verdict.flagged) {
+            recordEscalation?.({ status: "flagged", escalationReason: verdict.reason, guardCategory: verdict.category, turnId });
             return "flagged";
         }
 
-        saveReceivedMessage(agent.stateDb, event, turnId);
-        const result = await runAgent(agent, event, turnId);
+        saveReceivedMessage(db, event, turnId);
+        const result = await runAgent(db, agent, { event, turnId });
+        for (const call of result.toolCalls) {
+            if (call.toolName === "escalate") {
+                const escalationReason = call.dynamic
+                    ? "The agent escalated this event without a valid reason. Inspect its proposed actions."
+                    : call.input.reason;
+                recordEscalation?.({ status: "escalated", escalationReason, turnId });
+                return "escalated";
+            }
+        }
+        const failure = result.content.find(part => part.type === "tool-error");
+        if (failure) {
+            throw new Error(`${failure.toolName} failed: ${String(failure.error)}`);
+        }
+        if (result.finishReason !== "stop" && result.finishReason !== "tool-calls") {
+            throw new Error(`Agent stopped with ${result.finishReason}.`);
+        }
+        if (event.actor) {
+            fileUnderSendersCase(db, { turnId, senderId: event.actor.id });
+        }
         return result.finishReason === "tool-calls" ? "step-limit" : "handled";
     });
 }

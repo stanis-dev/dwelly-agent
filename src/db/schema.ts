@@ -28,8 +28,17 @@ export type ToolStep = Timing & {
 
 export type Step = ModelStep | ToolStep;
 
-export const outcomes = ["handled", "flagged", "step-limit", "error"] as const;
+export const outcomes = ["handled", "flagged", "escalated", "step-limit", "error"] as const;
 export type Outcome = (typeof outcomes)[number];
+
+export const worldEvents = sqliteTable("world_events", {
+    nextCursor: integer("next_cursor").primaryKey(),
+    event: text({ mode: "json" }).$type<Event>(),
+    status: text({ enum: ["empty", "started", "handled", "flagged", "escalated", "unsupported", "duplicate", "skipped"] }).notNull(),
+    escalationReason: text("escalation_reason"),
+    guardCategory: text("guard_category"),
+    turnId: text("turn_id"),
+});
 
 export const turns = sqliteTable("turns", {
     id: text().primaryKey(),

@@ -4,7 +4,7 @@ import { handleEvent } from "../src/agent/handle-event.ts";
 import { getTurn } from "../src/db/turns.ts";
 import { openDb } from "../src/db/client.ts";
 import { cases, messages } from "../src/db/schema.ts";
-import { readState } from "../src/db/state.ts";
+import { readState, writeState, type CaseState } from "../src/db/state.ts";
 import { httpWorld, WorldError } from "../src/world/client.ts";
 import { contractors, evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
 import type { CaseCreate } from "../src/world/schemas.ts";
@@ -66,6 +66,28 @@ describe("httpWorld", () => {
         });
     });
 
+    it("posts a work order and returns the world's order", async () => {
+        const order = { case_id: created.id, contractor_id: "c_A" };
+        const raised = {
+            id: "5d0c7e1b-3f2a-4b8e-9c61-7a4e2d9f0b13",
+            ...order,
+            slot: null,
+            status: "pending",
+            cost_estimate_gbp: null,
+            landlord_approved: null,
+            created_at: "2026-12-09T13:03:00Z",
+        };
+        const fetch = answering(201, raised);
+        const world = httpWorld({ baseUrl: "https://world.test", token: "tok", fetch });
+
+        expect(await world.createWorkOrder(order)).toEqual(raised);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL("https://world.test/work-orders"), {
+            method: "POST",
+            headers: { authorization: "Bearer tok", "content-type": "application/json" },
+            body: JSON.stringify(order),
+        });
+    });
+
     it("turns a refusal into a WorldError with the world's code and hint", async () => {
         const world = httpWorld({
             baseUrl: "https://world.test",
@@ -92,7 +114,7 @@ it("the agent's createCase call lands in the world, in the turn's steps and in t
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        agent: { model: model, world: evalWorld(worldApi), stateDb: db },
+        agent: { model: model, world: evalWorld(worldApi) },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -117,30 +139,129 @@ it("the agent's createCase call lands in the world, in the turn's steps and in t
     ]);
 });
 
-it("the agent's listContractors call returns the world's directory to the agent", async () => {
+const contractorSearch = async (trade: string, worldApi: typeof fetch) => {
     const db = openDb(":memory:");
-    const { model } = scriptedModel([{ tool: "listContractors", input: {} }, { text: "FlowFix fits." }], 0);
-
+    const { model } = scriptedModel([{ tool: "listContractors", input: { trade } }, { text: "Done." }], 0);
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        agent: { model: model, world: evalWorld(fakeWorldApi), stateDb: db },
+        agent: { model, world: evalWorld(worldApi) },
         guard: guardSays(cleanVerdict, 0),
     });
+    return getTurn(db, turnId)?.steps.find(s => s.kind === "tool");
+};
 
-    expect(getTurn(db, turnId)?.steps.find(s => s.kind === "tool")).toMatchObject({ name: "listContractors", input: {}, output: { contractors }, error: null });
+const plumbers = contractors.filter(c => c.trade === "plumber");
+
+describe("the agent's listContractors call", () => {
+    it("returns only the contractors of the trade", async () => {
+        expect(await contractorSearch("electrician", fakeWorldApi)).toMatchObject({
+            name: "listContractors",
+            input: { trade: "electrician" },
+            output: { contractors: [{ id: "c_C", trade: "electrician" }] },
+            error: null,
+        });
+    });
+
+    it("matches the trade whatever its letter case and the spaces around it", async () => {
+        expect(await contractorSearch("  Plumber ", fakeWorldApi)).toMatchObject({ output: { contractors: plumbers }, error: null });
+    });
+
+    it("leaves out the trades list and the hint when the trade is found", async () => {
+        expect((await contractorSearch("plumber", fakeWorldApi))?.output).toEqual({ contractors: plumbers });
+    });
+
+    it("lists each of the directory's trades once when none has the trade asked for", async () => {
+        expect((await contractorSearch("heating engineer", fakeWorldApi))?.output).toEqual({
+            contractors: [],
+            trades: ["plumber", "electrician"],
+            hint: 'No contractor in the directory has the trade "heating engineer". If one of the listed trades fits the fault, call listContractors again with that trade.',
+        });
+    });
+
+    it("does not match a trade that only contains the directory's word", async () => {
+        expect(await contractorSearch("plumber and electrician", fakeWorldApi)).toMatchObject({
+            output: { contractors: [], trades: ["plumber", "electrician"] },
+        });
+    });
+
+    it("lists no trades when the directory is empty", async () => {
+        expect(await contractorSearch("plumber", answering(200, { contractors: [] }))).toMatchObject({ output: { contractors: [], trades: [] }, error: null });
+    });
+
+    it("hands the world's refusal back to the agent as the tool's error", async () => {
+        const refused = await contractorSearch("plumber", answering(503, { error: "unavailable", hint: "Try again." }));
+        expect(refused).toMatchObject({ output: null, error: "Error: world answered 503 unavailable: Try again." });
+    });
+});
+
+const reportedAt = new Date("2026-12-09T13:00:00Z");
+const openLeak: CaseState = {
+    id: created.id,
+    turnId: "turn-0",
+    reporterId: "act_tenant_1",
+    title: leak.title,
+    description: null,
+    classification: { urgency: "emergency", rationale: leakReport.rationale },
+    propertyId: null,
+    status: "open",
+    messages: [],
+    workOrders: [],
+    createdAt: reportedAt,
+    updatedAt: reportedAt,
+};
+
+const orderRaising = async (order: object, worldApi: typeof fetch) => {
+    const db = openDb(":memory:");
+    writeState(db, { cases: [openLeak] });
+    const { model } = scriptedModel([{ tool: "createWorkOrder", input: order }, { text: "Done." }], 0);
+    const turnId = await handleEvent(db, {
+        event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
+        scenarioId: null,
+        agent: { model, world: evalWorld(worldApi) },
+        guard: guardSays(cleanVerdict, 0),
+    });
+    return { step: getTurn(db, turnId)?.steps.find(s => s.kind === "tool"), orders: readState(db).cases[0].workOrders };
+};
+
+describe("the agent's createWorkOrder call", () => {
+    it("raises a pending order in the world and saves it under the case", async () => {
+        const order = { case_id: openLeak.id, contractor_id: "c_A" };
+        const worldApi = vi.fn<typeof fetch>(fakeWorldApi);
+        const { step, orders } = await orderRaising(order, worldApi);
+
+        expect(worldApi).toHaveBeenCalledExactlyOnceWith(
+            new URL("https://world.eval/work-orders"),
+            expect.objectContaining({ method: "POST", body: JSON.stringify(order) })
+        );
+        expect(step).toMatchObject({ name: "createWorkOrder", input: order, output: { ...order, status: "pending" }, error: null });
+        expect(orders).toMatchObject([{ contractorId: "c_A", slot: null, status: "pending", costEstimateGbp: null, landlordApproved: false }]);
+    });
+
+    it("hands the world's refusal back for a contractor outside the directory and saves no order", async () => {
+        const { step, orders } = await orderRaising({ case_id: openLeak.id, contractor_id: "c_Z" }, fakeWorldApi);
+        expect(step).toMatchObject({ output: null, error: "Error: world answered 404 not_found: Unknown contractor or case." });
+        expect(orders).toEqual([]);
+    });
+
+    it("stops a case id that is no uuid before it reaches the world", async () => {
+        const worldApi = vi.fn<typeof fetch>(fakeWorldApi);
+        const { orders } = await orderRaising({ case_id: "case-01", contractor_id: "c_A" }, worldApi);
+        expect(worldApi).not.toHaveBeenCalled();
+        expect(orders).toEqual([]);
+    });
 });
 
 it("the agent's messageActor call reaches the world and lands in the turn's steps", async () => {
     const db = openDb(":memory:");
     const worldApi = vi.fn<typeof fetch>(fakeWorldApi);
-    const reply = { actor_id: "act_tenant_1", body: "Emma, please keep away from the light fitting." };
+    const reply = { actor_id: "act_tenant_1", case_id: null, body: "Emma, please keep away from the light fitting." };
     const { model } = scriptedModel([{ tool: "messageActor", input: reply }, { text: "Sent." }], 0);
 
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        agent: { model: model, world: evalWorld(worldApi), stateDb: db },
+        agent: { model: model, world: evalWorld(worldApi) },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -158,10 +279,10 @@ it("the agent's messageActor call reaches the world and lands in the turn's step
 
 describe("messages in the state", () => {
     const water = tenantEmail("Water is pouring through my ceiling!", "Emma Clarke");
-    const reply = { actor_id: "act_tenant_1", body: "Emma, please keep away from the light fitting." };
+    const reply = { actor_id: "act_tenant_1", case_id: null, body: "Emma, please keep away from the light fitting." };
     const handled = async (answers: Parameters<typeof scriptedModel>[0]) => {
         const db = openDb(":memory:");
-        const agent = { model: scriptedModel(answers, 0).model, world: evalWorld(fakeWorldApi), stateDb: db };
+        const agent = { model: scriptedModel(answers, 0).model, world: evalWorld(fakeWorldApi) };
         await handleEvent(db, { event: water, scenarioId: null, agent, guard: guardSays(cleanVerdict, 0) });
         return db;
     };

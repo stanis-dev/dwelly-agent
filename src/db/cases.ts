@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { cases } from "./schema.ts";
 import type { Case } from "../world/schemas.ts";
@@ -23,3 +24,5 @@ export function saveOpenedCase(db: Db, opened: Case, { turnId, reporterId, ratio
         .run();
     fileTurnMessages(db, { turnId, caseId: opened.id });
 }
+
+export const holdsCase = (db: Db, caseId: string) => db.select({ id: cases.id }).from(cases).where(eq(cases.id, caseId)).get() !== undefined;

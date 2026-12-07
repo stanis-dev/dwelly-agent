@@ -1,9 +1,21 @@
 import type { z } from "zod";
-import { ActorMessage, ActorMessageAccepted, Case, CaseCreate, ContractorsResponse, WorldRefusal } from "./schemas.ts";
+import {
+    ActorMessage,
+    ActorMessageAccepted,
+    Case,
+    CaseCreate,
+    ContractorsResponse,
+    EventsResponse,
+    type Event,
+    WorkOrder,
+    WorkOrderCreate,
+    WorldRefusal,
+} from "./schemas.ts";
 
 export type World = {
     createCase(body: CaseCreate): Promise<Case>;
     listContractors(): Promise<ContractorsResponse>;
+    createWorkOrder(body: WorkOrderCreate): Promise<WorkOrder>;
     messageActor(actorId: string, message: ActorMessage): Promise<z.infer<typeof ActorMessageAccepted>>;
 };
 
@@ -19,7 +31,9 @@ export class WorldError extends Error {
     }
 }
 
-export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: string; fetch: typeof globalThis.fetch }): World {
+export type LiveWorld = World & { pollEvent(after: number | null): Promise<{ event: Event | null; nextCursor: number }> };
+
+export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: string; fetch: typeof globalThis.fetch }): LiveWorld {
     async function send(method: string, path: string, body: unknown) {
         const res = await fetch(new URL(path, baseUrl), {
             method,
@@ -39,8 +53,24 @@ export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: s
         return json;
     }
     return {
+        pollEvent: async after => {
+            const query = new URLSearchParams({ limit: "1" });
+            if (after !== null) {
+                query.set("after", String(after));
+            }
+            const page = EventsResponse.parse(await send("GET", `/events?${query}`, null));
+            const event = page.events.at(0) ?? null;
+            if (page.events.length > 1 || (event && ((after !== null && event.cursor <= after) || page.next_cursor < event.cursor))) {
+                throw new Error("World returned events outside the requested cursor or limit.");
+            }
+            if (!event && after !== null && page.next_cursor !== after) {
+                throw new Error("Empty poll changed the cursor.");
+            }
+            return { event, nextCursor: page.next_cursor };
+        },
         createCase: async body => Case.parse(await send("POST", "/cases", CaseCreate.parse(body))),
         listContractors: async () => ContractorsResponse.parse(await send("GET", "/contractors", null)),
+        createWorkOrder: async body => WorkOrder.parse(await send("POST", "/work-orders", WorkOrderCreate.parse(body))),
         messageActor: async (actorId, message) =>
             ActorMessageAccepted.parse(await send("POST", `/actors/${encodeURIComponent(actorId)}/messages`, ActorMessage.parse(message))),
     };

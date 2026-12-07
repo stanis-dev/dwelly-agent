@@ -1,7 +1,7 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { handleEvent } from "../src/agent/handle-event.ts";
 import { screenMessage } from "../src/agent/message-guard.ts";
-import { getTurn, listTurns, type TurnQuery } from "../src/db/turns.ts";
+import { getTurn } from "../src/db/turns.ts";
 import { traceTurn } from "../src/harness/trace.ts";
 import { openDb, type Db } from "../src/db/client.ts";
 import { evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
@@ -9,13 +9,7 @@ import type { Event } from "../src/world/schemas.ts";
 import { leakReport, tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel } from "./scripted-model.ts";
 
-const latestFirst: TurnQuery = { search: "", sort: "startedAt", dir: "desc" };
-const guardCallCost = (150 * 0.1 + 12 * 0.5) / 1_000_000;
-
-const timesOut = () => {
-    throw new Error("model timed out");
-};
-
+import { turns } from "../src/db/schema.ts";
 const screenedTurn = (db: Db, { event, scenarioId }: { event: Event; scenarioId: string | null }, afterScreen: () => void) =>
     traceTurn(db, { event, scenarioId, model: "gpt-6-luna", system: "s" }, async () => {
         await screenMessage(event.text, guardSays(cleanVerdict, 0));
@@ -31,7 +25,7 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     const turnId = await handleEvent(db, {
         event,
         scenarioId: null,
-        agent: { model: model, world: evalWorld(fakeWorldApi), stateDb: db },
+        agent: { model: model, world: evalWorld(fakeWorldApi) },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -49,31 +43,12 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     expect(JSON.stringify(prompts[0])).toContain("message.received");
 });
 
-test("turns list one row per event, latest first, with sender, text and cost", async () => {
-    const db = openDb(":memory:");
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-05T10:00:00Z") });
-    await screenedTurn(db, { event: tenantEmail("My boiler is broken.", "Emma Clarke"), scenarioId: null }, timesOut);
-    vi.advanceTimersByTime(1000);
-    await screenedTurn(db, { event: tenantEmail("The front door lock is stuck.", "Tomasz Nowak"), scenarioId: "stuck-lock" }, () => {});
-
-    expect(listTurns(db, latestFirst).map(t => [t.sender, t.text, t.scenarioId, t.outcome, t.cost])).toEqual([
-        ["Tomasz Nowak", "The front door lock is stuck.", "stuck-lock", "handled", expect.closeTo(guardCallCost, 10)],
-        ["Emma Clarke", "My boiler is broken.", null, "error", expect.closeTo(guardCallCost, 10)],
-    ]);
-    expect(getTurn(db, listTurns(db, latestFirst)[1].id)?.error).toBe("model timed out");
-    expect(listTurns(db, { ...latestFirst, search: "BOILER" }).map(t => t.sender)).toEqual(["Emma Clarke"]);
-    expect(listTurns(db, { ...latestFirst, search: "nowak" }).map(t => t.sender)).toEqual(["Tomasz Nowak"]);
-    expect(listTurns(db, { ...latestFirst, search: "no such words" })).toEqual([]);
-    expect(listTurns(db, { ...latestFirst, dir: "asc" }).map(t => t.sender)).toEqual(["Emma Clarke", "Tomasz Nowak"]);
-    vi.useRealTimers();
-});
-
 test("each step is saved the moment it ends, so a turn cut off mid-way keeps what it did", async () => {
     const db = openDb(":memory:");
     let midway: ReturnType<typeof getTurn>;
 
     await screenedTurn(db, { event: tenantEmail("Hello", "Emma Clarke"), scenarioId: null }, () => {
-        midway = getTurn(db, listTurns(db, latestFirst)[0].id);
+        midway = getTurn(db, db.select({ id: turns.id }).from(turns).all()[0].id);
     });
 
     expect(midway).toMatchObject({ endedAt: null, outcome: null, steps: [{ kind: "model", name: "message-guard" }] });

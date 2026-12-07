@@ -10,6 +10,8 @@
     "dev:api": "node --watch --env-file-if-exists=.env src/server.ts",
     "dev:web": "pnpm --filter web dev",
     "start": "node --env-file-if-exists=.env src/server.ts",
+    "intake": "node --env-file-if-exists=.env src/intake.ts",
+    "stories": "node --env-file-if-exists=.env src/stories.ts",
     "test": "vitest run",
     "typecheck": "tsc && pnpm --filter web typecheck",
     "lint": "oxlint && knip",

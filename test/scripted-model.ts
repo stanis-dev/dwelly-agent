@@ -8,7 +8,8 @@ const usage = (input: number, output: number) => ({
     outputTokens: { total: output, text: output, reasoning: 0 },
 });
 
-export type Answer = { tool: string; input: object } | { text: string };
+type Call = { tool: string; input: object };
+export type Answer = Call | { calls: Call[] } | { text: string };
 
 export function scriptedModel(answers: Answer[], delayMs: number) {
     const prompts: LanguageModelV4CallOptions["prompt"][] = [];
@@ -19,17 +20,22 @@ export function scriptedModel(answers: Answer[], delayMs: number) {
             prompts.push(options.prompt);
             await new Promise(resolve => setTimeout(resolve, delayMs));
             const result: LanguageModelV4GenerateResult =
-                "tool" in answer
+                "text" in answer
                     ? {
-                          content: [{ type: "tool-call", toolCallId: `call-${prompts.length}`, toolName: answer.tool, input: JSON.stringify(answer.input) }],
-                          finishReason: { unified: "tool-calls", raw: undefined },
-                          usage: usage(100, 10),
-                          warnings: [],
-                      }
-                    : {
                           content: [{ type: "text", text: answer.text }],
                           finishReason: { unified: "stop", raw: undefined },
                           usage: usage(150, 12),
+                          warnings: [],
+                      }
+                    : {
+                          content: ("calls" in answer ? answer.calls : [answer]).map((call, i) => ({
+                              type: "tool-call",
+                              toolCallId: `call-${prompts.length}-${i}`,
+                              toolName: call.tool,
+                              input: JSON.stringify(call.input),
+                          })),
+                          finishReason: { unified: "tool-calls", raw: undefined },
+                          usage: usage(100, 10),
                           warnings: [],
                       };
             return result;

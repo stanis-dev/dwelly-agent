@@ -5,10 +5,13 @@ import { withStepsByStartTime } from "./turns.ts";
 
 export type Judged = Pick<typeof evalResults.$inferSelect, "verdicts" | "judgeCost">;
 
-export function saveVerdicts(db: Db, turnId: string, judged: Judged) {
-    db.insert(evalResults)
-        .values({ turnId, ...judged })
-        .run();
+export function saveJudgedTurn(db: Db, turn: typeof turns.$inferSelect, judged: Judged) {
+    db.transaction(tx => {
+        tx.insert(turns).values(turn).run();
+        tx.insert(evalResults)
+            .values({ turnId: turn.id, ...judged })
+            .run();
+    });
 }
 
 export function lastJudgedTurn(db: Db, scenarioId: string) {

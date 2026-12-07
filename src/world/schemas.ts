@@ -73,6 +73,26 @@ export type Contractor = z.infer<typeof Contractor>;
 export const ContractorsResponse = z.object({ contractors: z.array(Contractor) });
 export type ContractorsResponse = z.infer<typeof ContractorsResponse>;
 
+export const WorkOrder = z.object({
+    id: z.uuid(),
+    case_id: z.uuid(),
+    contractor_id: z.string(),
+    slot: z.string().nullable(),
+    status: z.enum(["pending", "accepted", "declined"]),
+    cost_estimate_gbp: z.number().nullable(),
+    landlord_approved: z.boolean().nullable(),
+    created_at: dateTime,
+});
+export type WorkOrder = z.infer<typeof WorkOrder>;
+
+export const WorkOrderCreate = z.object({
+    case_id: z.uuid(),
+    contractor_id: z.string().min(1),
+    slot: z.string().max(200).optional(),
+    cost_estimate_gbp: z.number().min(0).max(1_000_000).optional(),
+});
+export type WorkOrderCreate = z.infer<typeof WorkOrderCreate>;
+
 export const ActorMessage = z.object({ subject: z.string().max(300).optional(), body: z.string().min(1).max(10_000) });
 export type ActorMessage = z.infer<typeof ActorMessage>;
 

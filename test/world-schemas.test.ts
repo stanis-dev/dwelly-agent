@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Case, CaseCreate, CasePatch, Event, EventsResponse, isKnownEvent } from "../src/world/schemas.ts";
+import { Case, CaseCreate, CasePatch, Event, EventsResponse, isKnownEvent, WorkOrder, WorkOrderCreate } from "../src/world/schemas.ts";
 
 const message = {
     id: "evt_42",
@@ -83,5 +83,34 @@ describe("CasePatch", () => {
     it("needs at least one field", () => {
         expect(CasePatch.safeParse({}).success).toBe(false);
         expect(CasePatch.safeParse({ status: "in_progress" }).success).toBe(true);
+    });
+});
+
+describe("WorkOrder", () => {
+    const pending = {
+        id: "5d0c7e1b-3f2a-4b8e-9c61-7a4e2d9f0b13",
+        case_id: returned.id,
+        contractor_id: "c_A",
+        slot: null,
+        status: "pending",
+        cost_estimate_gbp: null,
+        landlord_approved: null,
+        created_at: "2026-12-09T13:03:00Z",
+    };
+
+    it("takes a fresh order with no slot, price or approval, and one with all three", () => {
+        expect(WorkOrder.parse(pending)).toEqual(pending);
+        const booked = { ...pending, slot: "Tuesday 9am", status: "accepted", cost_estimate_gbp: 310, landlord_approved: true };
+        expect(WorkOrder.parse(booked)).toEqual(booked);
+    });
+
+    it("refuses a status the spec does not have", () => {
+        expect(WorkOrder.safeParse({ ...pending, status: "cancelled" }).success).toBe(false);
+    });
+
+    it("needs a case uuid and a contractor id to raise an order", () => {
+        expect(WorkOrderCreate.safeParse({ case_id: returned.id, contractor_id: "c_A" }).success).toBe(true);
+        expect(WorkOrderCreate.safeParse({ case_id: "case-01", contractor_id: "c_A" }).success).toBe(false);
+        expect(WorkOrderCreate.safeParse({ case_id: returned.id, contractor_id: "" }).success).toBe(false);
     });
 });

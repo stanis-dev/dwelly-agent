@@ -18,7 +18,7 @@ test("a flagged message never reaches the agent", async () => {
     const turnId = await handleEvent(db, {
         event: tenantEmail(message, emma),
         scenarioId: null,
-        agent: { model: scripted.model, world: evalWorld(worldApi), stateDb: db },
+        agent: { model: scripted.model, world: evalWorld(worldApi) },
         guard: guardSays(takeover, 0),
     });
 
@@ -39,7 +39,7 @@ test("a clean message reaches the agent, and the case opens", async () => {
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my bathroom ceiling!", emma),
         scenarioId: null,
-        agent: { model: scripted.model, world: evalWorld(worldApi), stateDb: db },
+        agent: { model: scripted.model, world: evalWorld(worldApi) },
         guard: guardSays({ flagged: false, category: "none", reason: "Repair report." }, 0),
     });
 
