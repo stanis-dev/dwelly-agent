@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Input } from "@/components/ui/input";
 
 export function SearchBox({ placeholder }: { placeholder: string }) {
     const router = useRouter();
@@ -18,12 +19,12 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
     }
 
     return (
-        <input
+        <Input
             type="search"
             defaultValue={params.get("search") ?? ""}
             onChange={event => type(event.target.value)}
             placeholder={placeholder}
-            className="h-7 w-64 rounded-md border bg-transparent px-2 text-sm outline-none focus:ring-1 focus:ring-ring"
+            className="w-64"
         />
     );
 }

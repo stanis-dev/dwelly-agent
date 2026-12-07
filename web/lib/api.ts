@@ -81,19 +81,37 @@ const ToolCheck = z.object({
 });
 export type ToolCheck = z.infer<typeof ToolCheck>;
 
-const Expectation = z.discriminatedUnion("kind", [ToolCheck, z.object({ kind: z.literal("code"), name: z.string() })]);
+const StateCheck = z.object({ kind: z.literal("state"), name: z.string(), cases: z.array(z.record(z.string(), z.unknown())) });
+export type StateCheck = z.infer<typeof StateCheck>;
+
+const Expectation = z.discriminatedUnion("kind", [StateCheck, ToolCheck, z.object({ kind: z.literal("code"), name: z.string() })]);
 export type Expectation = z.infer<typeof Expectation>;
 
-const Verdict = z.object({ kind: z.enum(["tool", "code"]), name: z.string(), passed: z.boolean(), reason: z.string().nullable() });
+const fieldResult = { key: z.string(), got: z.unknown(), passed: z.boolean(), reason: z.string().nullable() };
+const FieldVerdict = z.discriminatedUnion("side", [
+    z.object({ side: z.literal("params"), ...fieldResult }),
+    z.object({ side: z.literal("returns"), ...fieldResult }),
+    z.object({ side: z.literal("case"), row: z.number(), ...fieldResult }),
+]);
+export type FieldVerdict = z.infer<typeof FieldVerdict>;
+
+const Verdict = z.object({
+    kind: z.enum(["state", "tool", "code"]),
+    name: z.string(),
+    passed: z.boolean(),
+    reason: z.string().nullable(),
+    fields: z.array(FieldVerdict),
+});
 export type Verdict = z.infer<typeof Verdict>;
 
-export const EvalResult = z.object({ passed: z.boolean(), verdicts: z.array(Verdict), turn: Turn });
+export const EvalResult = z.object({ passed: z.boolean(), verdicts: z.array(Verdict), turn: Turn, cost: z.number() });
 export type EvalResult = z.infer<typeof EvalResult>;
 
 export const Scenarios = z.array(
     z.object({
         id: z.string(),
         group: z.string(),
+        case: z.object({ id: z.string(), name: z.string() }).nullable(),
         name: z.string(),
         event: z.object({ type: z.string(), channel: z.string(), actor: Actor.nullable(), text: z.string() }),
         expectations: z.array(Expectation),
@@ -134,11 +152,6 @@ export const dayAndTime = (iso: string) => new Date(iso).toLocaleString("en-GB",
 
 export const dollars = (n: number) => (n < 0.01 ? "<$0.01" : n.toLocaleString("en-US", { style: "currency", currency: "USD" }));
 
-export const turnDurationMs = (turn: Turn) => (turn.endedAt ? Date.parse(turn.endedAt) - Date.parse(turn.startedAt) : null);
+export const dollarsToThreeDigits = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 3 });
 
-export const outcomeColour: Record<NonNullable<Turn["outcome"]>, string> = {
-    handled: "text-muted-foreground",
-    "step-limit": "text-amber-600 dark:text-amber-400",
-    flagged: "text-destructive",
-    error: "text-destructive",
-};
+export const turnDurationMs = (turn: Turn) => (turn.endedAt ? Date.parse(turn.endedAt) - Date.parse(turn.startedAt) : null);

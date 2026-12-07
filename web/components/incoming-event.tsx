@@ -1,4 +1,4 @@
-import { MailIcon } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export type EventView = {
     type: string;
@@ -8,20 +8,14 @@ export type EventView = {
 };
 
 export function IncomingEvent({ event }: { event: EventView }) {
+    const source = `incoming ${event.channel} · ${event.type}`;
     return (
-        <div className="mt-3">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <MailIcon className="size-3.5" />
-                Incoming {event.channel} · {event.type}
-            </p>
-            <div className="mt-1.5 rounded-lg border bg-muted/40 px-3 py-2">
-                {event.actor && (
-                    <p className="text-sm font-medium">
-                        {event.actor.name} <span className="text-xs font-normal text-muted-foreground">{event.actor.role}</span>
-                    </p>
-                )}
-                <p className="mt-1 text-sm">{event.text}</p>
-            </div>
-        </div>
+        <Card size="sm">
+            <CardHeader>
+                <CardTitle>{event.actor?.name ?? event.type}</CardTitle>
+                <CardDescription>{event.actor ? `${event.actor.role} · ${source}` : source}</CardDescription>
+            </CardHeader>
+            <CardContent>{event.text}</CardContent>
+        </Card>
     );
 }

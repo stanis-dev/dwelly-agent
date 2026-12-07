@@ -1,9 +1,8 @@
-"use client";
-
-import { XIcon } from "lucide-react";
-import { Dialog } from "radix-ui";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { stepLook } from "@/components/step-look";
+import { Item, ItemContent, ItemDescription, ItemGroup } from "@/components/ui/item";
+import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { StepLine } from "@/lib/step-lines";
 import { dollars, guardName, guardVerdict, timeOfDay, type Message, type ModelStep, type Step, type ToolStep } from "@/lib/api";
 
@@ -26,28 +25,28 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 
 function Messages({ messages }: { messages: Message[] }) {
     return (
-        <div className="flex flex-col gap-2">
+        <ItemGroup>
             {messages.map((message, i) => (
-                <div key={i} className="rounded-md border px-3 py-2">
-                    <p className="text-xs text-muted-foreground">{message.role}</p>
-                    {typeof message.content === "string" ? (
-                        <p className="mt-1 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
-                    ) : (
-                        message.content.map((part, j) =>
-                            part.type === "text" && typeof part.text === "string" ? (
-                                <p key={j} className="mt-1 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                    {part.text}
-                                </p>
-                            ) : (
-                                <div key={j} className="mt-1">
-                                    <Json value={part} />
-                                </div>
+                <Item key={i} variant="outline" size="sm" role="listitem">
+                    <ItemContent className="min-w-0">
+                        <ItemDescription>{message.role}</ItemDescription>
+                        {typeof message.content === "string" ? (
+                            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+                        ) : (
+                            message.content.map((part, j) =>
+                                part.type === "text" && typeof part.text === "string" ? (
+                                    <p key={j} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                        {part.text}
+                                    </p>
+                                ) : (
+                                    <Json key={j} value={part} />
+                                )
                             )
-                        )
-                    )}
-                </div>
+                        )}
+                    </ItemContent>
+                </Item>
             ))}
-        </div>
+        </ItemGroup>
     );
 }
 
@@ -156,28 +155,22 @@ export function StepBody({ step, decidedBy }: { step: Step; decidedBy: ModelStep
     );
 }
 
-export function StepDetail({ line, onClose }: { line: StepLine; onClose: () => void }) {
+const kindLabel = { guard: "Guard check", agent: "Model call", tool: "Tool call" };
+
+export function StepDetail({ line }: { line: StepLine }) {
     const look = stepLook(line);
     return (
-        <Dialog.Root open onOpenChange={open => open || onClose()}>
-            <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/10" />
-                <Dialog.Content
-                    aria-describedby={undefined}
-                    className="fixed inset-y-0 right-0 z-50 flex w-[min(36rem,100vw)] flex-col border-l bg-background shadow-xl"
-                >
-                    <header className="flex items-center gap-2 border-b px-4 py-3">
-                        <look.Icon className={`size-4 ${look.iconTone}`} />
-                        <Dialog.Title className={`text-sm ${look.mono ? "font-mono" : "font-medium"}`}>{line.title}</Dialog.Title>
-                        <Dialog.Close className="ml-auto rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close">
-                            <XIcon className="size-4" />
-                        </Dialog.Close>
-                    </header>
-                    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-                        <StepBody step={line.step} decidedBy={line.decidedBy} />
-                    </div>
-                </Dialog.Content>
-            </Dialog.Portal>
-        </Dialog.Root>
+        <SheetContent className="gap-0 data-[side=right]:sm:max-w-xl">
+            <SheetHeader className="border-b">
+                <SheetTitle className={cn("flex items-center gap-2", look.mono && "font-mono")}>
+                    <look.Icon className={cn("size-4", look.iconTone)} />
+                    {line.title}
+                </SheetTitle>
+                <SheetDescription>{kindLabel[line.kind]}</SheetDescription>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                <StepBody step={line.step} decidedBy={line.decidedBy} />
+            </div>
+        </SheetContent>
     );
 }

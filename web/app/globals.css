@@ -31,6 +31,10 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-model: var(--model);
+    --color-literal: var(--literal);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -71,6 +75,10 @@
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.627 0.194 149.214);
+    --warning: oklch(0.666 0.179 58.318);
+    --model: oklch(0.541 0.281 293.009);
+    --literal: oklch(0.555 0.163 48.998);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -107,6 +115,10 @@
       --accent: oklch(0.32 0 0);
       --accent-foreground: oklch(0.91 0 0);
       --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.792 0.209 151.711);
+      --warning: oklch(0.828 0.189 84.429);
+      --model: oklch(0.702 0.183 293.541);
+      --literal: oklch(0.879 0.169 91.605);
       --border: oklch(1 0 0 / 10%);
       --input: oklch(1 0 0 / 15%);
       --ring: oklch(0.556 0 0);

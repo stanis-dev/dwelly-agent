@@ -1,6 +1,11 @@
+import { ArrowDownIcon, ArrowUpIcon, InboxIcon } from "lucide-react";
 import Link from "next/link";
+import { OutcomeBadge } from "@/components/outcome-badge";
 import { SearchBox } from "@/components/search-box";
-import { api, dollars, outcomeColour, TurnRows } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { api, dollars, TurnRows } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +30,14 @@ type Query = { search: string; sort: string; dir: string };
 function SortHeader({ label, column, query }: { label: string; column: string; query: Query }) {
     const active = query.sort === column;
     const next = new URLSearchParams({ search: query.search, sort: column, dir: active && query.dir === "desc" ? "asc" : "desc" });
+    const Arrow = query.dir === "desc" ? ArrowDownIcon : ArrowUpIcon;
     return (
-        <Link href={`/turns?${next}`} className={active ? "text-foreground" : "hover:text-foreground"}>
-            {label}
-            {active && (query.dir === "desc" ? " ↓" : " ↑")}
-        </Link>
+        <Button asChild variant="ghost" className="-mx-2.5">
+            <Link href={`/turns?${next}`}>
+                {label}
+                {active && <Arrow data-icon="inline-end" />}
+            </Link>
+        </Button>
     );
 }
 
@@ -39,48 +47,61 @@ export default async function Turns({ searchParams }: { searchParams: Promise<Ur
     const turns = (await api(`/turns?${new URLSearchParams(query)}`, TurnRows)) ?? [];
 
     return (
-        <main className="page-column py-6">
-            <div className="mb-2 flex items-center gap-4">
+        <main className="page-column flex flex-col gap-4 py-6">
+            <div className="flex items-center gap-4">
                 <h1 className="text-lg font-medium">Turns</h1>
                 <SearchBox placeholder="Search sender or message" />
             </div>
-            {turns.length === 0 && <p className="text-sm text-muted-foreground">{query.search ? "No turn matches." : "No turns yet. Run an eval."}</p>}
-            <table className="w-full table-fixed text-left text-sm">
-                <thead className="text-xs text-muted-foreground">
-                    <tr className="*:py-1 *:pr-6 *:font-normal *:last:pr-0">
-                        <th className="w-40">Sender</th>
-                        <th>Message</th>
-                        <th className="w-28">Eval</th>
-                        <th className="w-24">Outcome</th>
-                        <th className="w-20 text-right">
-                            <SortHeader label="Cost" column="cost" query={query} />
-                        </th>
-                        <th className="w-20">
-                            <SortHeader label="When" column="startedAt" query={query} />
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {turns.map(turn => (
-                        <tr key={turn.id} className="border-t *:py-1 *:pr-6 *:last:pr-0">
-                            <td className="truncate font-medium">
-                                <Link href={`/turns/${turn.id}`} className="hover:underline">
-                                    {turn.sender ?? turn.eventType}
-                                </Link>
-                            </td>
-                            <td className="truncate text-muted-foreground" title={turn.text}>
-                                {turn.text}
-                            </td>
-                            <td className="truncate text-xs text-muted-foreground">{turn.scenarioId}</td>
-                            <td className={`text-xs ${turn.outcome ? outcomeColour[turn.outcome] : ""}`}>{turn.outcome ?? "running"}</td>
-                            <td className="text-right whitespace-nowrap tabular-nums">{dollars(turn.cost)}</td>
-                            <td className="whitespace-nowrap text-xs text-muted-foreground" title={turn.startedAt}>
-                                {since(turn.startedAt)}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+            {turns.length === 0 ? (
+                <Empty>
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <InboxIcon />
+                        </EmptyMedia>
+                        <EmptyTitle>{query.search ? "No turn matches" : "No turns yet"}</EmptyTitle>
+                        <EmptyDescription>{query.search ? "Search for another sender or message." : "Run an eval to record the first turn."}</EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
+            ) : (
+                <Table className="table-fixed">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="w-40">Sender</TableHead>
+                            <TableHead>Message</TableHead>
+                            <TableHead className="w-32">Eval</TableHead>
+                            <TableHead className="w-28">Outcome</TableHead>
+                            <TableHead className="w-20 text-right">
+                                <SortHeader label="Cost" column="cost" query={query} />
+                            </TableHead>
+                            <TableHead className="w-24">
+                                <SortHeader label="When" column="startedAt" query={query} />
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {turns.map(turn => (
+                            <TableRow key={turn.id}>
+                                <TableCell className="truncate font-medium">
+                                    <Link href={`/turns/${turn.id}`} className="underline-offset-4 hover:underline">
+                                        {turn.sender ?? turn.eventType}
+                                    </Link>
+                                </TableCell>
+                                <TableCell className="truncate text-muted-foreground" title={turn.text}>
+                                    {turn.text}
+                                </TableCell>
+                                <TableCell className="truncate text-muted-foreground">{turn.scenarioId}</TableCell>
+                                <TableCell>
+                                    <OutcomeBadge outcome={turn.outcome} />
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">{dollars(turn.cost)}</TableCell>
+                                <TableCell className="text-muted-foreground" title={turn.startedAt}>
+                                    {since(turn.startedAt)}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            )}
         </main>
     );
 }

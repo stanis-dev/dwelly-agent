@@ -1,7 +1,7 @@
 import { BotIcon, ShieldAlertIcon, ShieldCheckIcon, WrenchIcon } from "lucide-react";
 import type { StepLine } from "@/lib/step-lines";
 
-const passTone = (failed: boolean) => (failed ? "text-destructive" : "text-green-600 dark:text-green-400");
+const passTone = (failed: boolean) => (failed ? "text-destructive" : "text-success");
 
 export function stepLook(line: StepLine) {
     if (line.kind === "guard") {
@@ -10,5 +10,5 @@ export function stepLook(line: StepLine) {
     if (line.kind === "tool") {
         return { Icon: WrenchIcon, iconTone: passTone(line.failed), mono: true };
     }
-    return { Icon: BotIcon, iconTone: line.failed ? "text-destructive" : "text-violet-600 dark:text-violet-400", mono: false };
+    return { Icon: BotIcon, iconTone: line.failed ? "text-destructive" : "text-model", mono: false };
 }
