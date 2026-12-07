@@ -16,7 +16,7 @@ const model = (name: string, text: string, tools: string[]): ModelStep => ({
     cost: 0,
 });
 const guard = (verdict: object) => model("message-guard", JSON.stringify(verdict), []);
-const agent = (text: string, ...tools: string[]) => model("repair-desk", text, tools);
+const agent = (text: string, ...tools: string[]) => model("agent", text, tools);
 const tool = (name: string, input: object, error: string | null): ToolStep => ({ ...at, kind: "tool", name, input, output: null, error });
 
 const clean = guard({ flagged: false, category: "none", reason: "A repair report." });

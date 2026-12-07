@@ -3,11 +3,10 @@ import type { ErrorRequestHandler } from "express";
 import { sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import type { Models } from "./harness/model.ts";
-import { getTurn, listTurns, sortDirections, turnSorts, type TurnQuery } from "./harness/trace.ts";
+import { getTurn, listTurns, sortDirections, turnSorts, type TurnQuery } from "./db/turns.ts";
 import type { Db } from "./db/client.ts";
 import { scenarios } from "./evals/scenarios.ts";
-import { runScenario } from "./evals/run.ts";
-import { lastResult } from "./evals/results.ts";
+import { lastResult, runScenario } from "./evals/run.ts";
 
 // oxlint-disable-next-line max-params -- Express takes a handler as an error handler only when it has four parameters.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {

@@ -1,5 +1,5 @@
-import type { getTurn } from "../harness/trace.ts";
-import type { CaseMessage, CaseState, CaseWorkOrder, State } from "../agent/state.ts";
+import type { getTurn } from "../db/turns.ts";
+import type { CaseMessage, CaseState, CaseWorkOrder, State } from "../db/state.ts";
 import type { ToolStep } from "../db/schema.ts";
 import { Event, guessedPayloadTextKey, type Case } from "../world/schemas.ts";
 import archive from "./archive.json" with { type: "json" };

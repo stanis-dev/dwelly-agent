@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "../../db/client.ts";
 import type { World } from "../../world/client.ts";
 import { CaseCreate } from "../../world/schemas.ts";
-import { saveOpenedCase } from "../cases.ts";
+import { saveOpenedCase } from "../../db/cases.ts";
 
 const urgencyScale = [
     "emergency: harm to people or the building is happening now and nothing has stopped it, such as water coming in near electrics or a smell of gas.",

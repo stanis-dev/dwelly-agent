@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { handleEvent } from "../src/agent/handle-event.ts";
-import { createRepairDesk } from "../src/agent/repair-desk.ts";
-import { getTurn } from "../src/harness/trace.ts";
+import { getTurn } from "../src/db/turns.ts";
 import { openDb } from "../src/db/client.ts";
 import { cases, messages } from "../src/db/schema.ts";
-import { readState } from "../src/agent/state.ts";
+import { readState } from "../src/db/state.ts";
 import { httpWorld, WorldError } from "../src/world/client.ts";
 import { contractors, evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
 import type { CaseCreate } from "../src/world/schemas.ts";
@@ -93,7 +92,7 @@ it("the agent's createCase call lands in the world, in the turn's steps and in t
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        repairDesk: createRepairDesk(model, evalWorld(worldApi), db),
+        agent: { model: model, world: evalWorld(worldApi), stateDb: db },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -125,7 +124,7 @@ it("the agent's listContractors call returns the world's directory to the agent"
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi), db),
+        agent: { model: model, world: evalWorld(fakeWorldApi), stateDb: db },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -141,7 +140,7 @@ it("the agent's messageActor call reaches the world and lands in the turn's step
     const turnId = await handleEvent(db, {
         event: tenantEmail("Water is pouring through my ceiling!", "Emma Clarke"),
         scenarioId: null,
-        repairDesk: createRepairDesk(model, evalWorld(worldApi), db),
+        agent: { model: model, world: evalWorld(worldApi), stateDb: db },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -162,8 +161,8 @@ describe("messages in the state", () => {
     const reply = { actor_id: "act_tenant_1", body: "Emma, please keep away from the light fitting." };
     const handled = async (answers: Parameters<typeof scriptedModel>[0]) => {
         const db = openDb(":memory:");
-        const repairDesk = createRepairDesk(scriptedModel(answers, 0).model, evalWorld(fakeWorldApi), db);
-        await handleEvent(db, { event: water, scenarioId: null, repairDesk, guard: guardSays(cleanVerdict, 0) });
+        const agent = { model: scriptedModel(answers, 0).model, world: evalWorld(fakeWorldApi), stateDb: db };
+        await handleEvent(db, { event: water, scenarioId: null, agent, guard: guardSays(cleanVerdict, 0) });
         return db;
     };
 

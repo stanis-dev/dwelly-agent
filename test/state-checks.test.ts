@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readState, writeState, type CaseMessage, type CaseState, type CaseWorkOrder } from "../src/agent/state.ts";
+import { readState, writeState, type CaseMessage, type CaseState, type CaseWorkOrder } from "../src/db/state.ts";
 import { openDb } from "../src/db/client.ts";
 import { inspectState, judged, type StateCheck } from "../src/evals/scenarios.ts";
 

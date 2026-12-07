@@ -1,6 +1,6 @@
 import { asc, isNotNull } from "drizzle-orm";
-import type { Db } from "../db/client.ts";
-import { cases, messages, workOrders } from "../db/schema.ts";
+import type { Db } from "./client.ts";
+import { cases, messages, workOrders } from "./schema.ts";
 
 type StoredCase = typeof cases.$inferSelect;
 type StoredMessage = typeof messages.$inferSelect;

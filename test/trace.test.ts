@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { handleEvent } from "../src/agent/handle-event.ts";
 import { screenMessage } from "../src/agent/message-guard.ts";
-import { createRepairDesk } from "../src/agent/repair-desk.ts";
-import { getTurn, listTurns, traceTurn, type TurnQuery } from "../src/harness/trace.ts";
+import { getTurn, listTurns, type TurnQuery } from "../src/db/turns.ts";
+import { traceTurn } from "../src/harness/trace.ts";
 import { openDb, type Db } from "../src/db/client.ts";
 import { evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
 import type { Event } from "../src/world/schemas.ts";
@@ -31,7 +31,7 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     const turnId = await handleEvent(db, {
         event,
         scenarioId: null,
-        repairDesk: createRepairDesk(model, evalWorld(fakeWorldApi), db),
+        agent: { model: model, world: evalWorld(fakeWorldApi), stateDb: db },
         guard: guardSays(cleanVerdict, 0),
     });
 
@@ -40,9 +40,9 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     expect(turn?.promptVersion).toMatch(/^[0-9a-f]{8}$/);
     expect(turn?.steps.map(step => [step.kind, step.name])).toEqual([
         ["model", "message-guard"],
-        ["model", "repair-desk"],
+        ["model", "agent"],
         ["tool", "createCase"],
-        ["model", "repair-desk"],
+        ["model", "agent"],
     ]);
     expect(turn?.steps[1]).toMatchObject({ model: "gpt-6-luna", inputTokens: 100, outputTokens: 10, cost: 0.000015 });
     expect(turn?.steps[2]).toMatchObject({ input: leakReport, output: { status: "open", urgency: "emergency" } });

@@ -1,8 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { openDb } from "../src/db/client.ts";
 import { cases } from "../src/db/schema.ts";
-import { lastResult } from "../src/evals/results.ts";
-import { runScenario } from "../src/evals/run.ts";
+import { lastResult, runScenario } from "../src/evals/run.ts";
 import type { Scenario } from "../src/evals/scenarios.ts";
 import { leakReport, tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel, type Answer } from "./scripted-model.ts";

@@ -1,5 +1,5 @@
-import type { Db } from "../db/client.ts";
-import { cases } from "../db/schema.ts";
+import type { Db } from "./client.ts";
+import { cases } from "./schema.ts";
 import type { Case } from "../world/schemas.ts";
 import { fileTurnMessages } from "./messages.ts";
 

@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Db } from "../db/client.ts";
-import { cases, messages } from "../db/schema.ts";
+import type { Db } from "./client.ts";
+import { cases, messages } from "./schema.ts";
 import type { Event } from "../world/schemas.ts";
 
 const caseOpenedIn = (db: Db, turnId: string) => db.select({ id: cases.id }).from(cases).where(eq(cases.turnId, turnId)).get()?.id ?? null;

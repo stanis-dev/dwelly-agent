@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "../../db/client.ts";
 import type { World } from "../../world/client.ts";
 import { ActorMessage } from "../../world/schemas.ts";
-import { saveSentMessage } from "../messages.ts";
+import { saveSentMessage } from "../../db/messages.ts";
 
 const messageInput = z.object({
     actor_id: z.string().min(1).describe("The id of the actor who reads the message. A tenant's id is actor.id on the event they sent."),

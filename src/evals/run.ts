@@ -1,13 +1,13 @@
 import { handleEvent } from "../agent/handle-event.ts";
-import { createRepairDesk } from "../agent/repair-desk.ts";
-import { readState, writeState, type State } from "../agent/state.ts";
+import { readState, writeState, type State } from "../db/state.ts";
 import { openDb, type Db } from "../db/client.ts";
 import type { Model, Models } from "../harness/model.ts";
 import { stepsCost } from "../harness/cost.ts";
-import { collectSteps, getTurn } from "../harness/trace.ts";
+import { lastJudgedTurn, saveVerdicts, type Judged } from "../db/eval-results.ts";
+import { getTurn } from "../db/turns.ts";
+import { collectSteps } from "../harness/trace.ts";
 import { evalWorld, fakeWorldApi } from "./fake-world-api.ts";
 import { judge } from "./judge.ts";
-import { saveVerdicts } from "./results.ts";
 import { inspectState, inspectTool, type Expectation, type Field, type FieldVerdict, type Scenario, type Turn, type Verdict } from "./scenarios.ts";
 
 function stateDbWith(startingState: State) {
@@ -16,11 +16,23 @@ function stateDbWith(startingState: State) {
     return stateDb;
 }
 
+const evalResult = (turn: Turn, { verdicts, judgeCost }: Judged) => ({
+    passed: verdicts.every(v => v.passed),
+    verdicts,
+    turn,
+    cost: stepsCost(turn.steps) + judgeCost,
+});
+
+export function lastResult(db: Db, scenarioId: string) {
+    const last = lastJudgedTurn(db, scenarioId);
+    return last && evalResult(last.turn, last);
+}
+
 export async function runScenario(db: Db, scenario: Scenario, models: Models) {
     const stateDb = stateDbWith(scenario.startingState);
     try {
-        const repairDesk = createRepairDesk(models.agent, evalWorld(fakeWorldApi), stateDb);
-        const turnId = await handleEvent(db, { event: scenario.event, scenarioId: scenario.id, repairDesk, guard: models.guard });
+        const agent = { model: models.agent, world: evalWorld(fakeWorldApi), stateDb };
+        const turnId = await handleEvent(db, { event: scenario.event, scenarioId: scenario.id, agent, guard: models.guard });
         const turn = getTurn(db, turnId);
         if (!turn) {
             throw new Error(`turn ${turnId} left no trace`);
@@ -28,7 +40,9 @@ export async function runScenario(db: Db, scenario: Scenario, models: Models) {
 
         const ended = { turn, state: readState(stateDb) };
         const judging = await collectSteps(() => Promise.all(scenario.expectations.map(e => verdict(e, ended, models.judge))));
-        return saveVerdicts(db, turn, { verdicts: judging.result, judgeCost: stepsCost(judging.steps) });
+        const judged = { verdicts: judging.result, judgeCost: stepsCost(judging.steps) };
+        saveVerdicts(db, turn.id, judged);
+        return evalResult(turn, judged);
     } finally {
         stateDb.$client.close();
     }
