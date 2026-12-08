@@ -194,3 +194,33 @@ it("starts the CLI against an HTTP fixture, resumes after an unknown event and s
         server.close();
     }
 });
+
+it("the CLI waits out a 429 from the world and carries on with the same request", async () => {
+    const dir = temporaryDirectory();
+    const polls: (string | null)[] = [];
+    const server = createServer((req, res) => {
+        polls.push(new URL(req.url ?? "/", "http://localhost").searchParams.get("after"));
+        if (polls.length === 1) {
+            res.writeHead(429, { "content-type": "application/json", "retry-after": "0" });
+            res.end(JSON.stringify({ error: "rate_limited" }));
+            return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ events: [{ ...report, type: "world.notice" }], next_cursor: 60 }));
+    });
+    await new Promise<void>(ready => server.listen(0, "127.0.0.1", ready));
+    try {
+        const address = server.address();
+        if (!address || typeof address === "string") {
+            throw new Error("Expected a TCP port");
+        }
+        const { stdout, stderr } = await promisify(execFile)(process.execPath, [join(import.meta.dirname, "../src/intake.ts"), "--once"], {
+            env: { ...process.env, WORLD_TOKEN: "fixture-slow", WORLD_BASE_URL: `http://127.0.0.1:${address.port}`, WORLD_STATE_DIR: dir },
+        });
+        expect(stderr).toContain("The world answered 429 to GET /events. Sending it again in 0 s.");
+        expect(stdout).toContain('"status":"unsupported"');
+        expect(polls).toEqual([null, null]);
+    } finally {
+        server.close();
+    }
+});

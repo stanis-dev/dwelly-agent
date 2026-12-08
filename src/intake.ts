@@ -8,6 +8,12 @@ import { openDb } from "./db/client.ts";
 import { chatgptModel, defaultModelId, ModelId } from "./harness/model.ts";
 import { httpWorld } from "./world/client.ts";
 import { pollOnce, skipStartedEvent } from "./world/intake.ts";
+import { waitingOutRateLimit } from "./world/rate-limit.ts";
+
+async function waitOut(seconds: number, refused: string) {
+    console.warn(`The world answered 429 to ${refused}. Sending it again in ${seconds} s.`);
+    await setTimeout(seconds * 1000);
+}
 
 async function main() {
     const { values } = parseArgs({ options: { once: { type: "boolean" }, skip: { type: "string" } } });
@@ -33,7 +39,7 @@ async function main() {
             console.log(`Skipped unfinished event at next_cursor ${cursor}.`);
             return;
         }
-        const world = httpWorld({ baseUrl, token: env.WORLD_TOKEN, fetch });
+        const world = httpWorld({ baseUrl, token: env.WORLD_TOKEN, fetch: waitingOutRateLimit(fetch, waitOut) });
         const model = chatgptModel(env.MODEL);
         const shutdown = new AbortController();
         const stop = () => shutdown.abort();
