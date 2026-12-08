@@ -3,13 +3,13 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { MessageVerdict } from "../src/agent/message-guard.ts";
 import type { Model } from "../src/harness/model.ts";
 
-const usage = (input: number, output: number) => ({
+const usage = (input: number, { text, reasoning }: { text: number; reasoning: number }) => ({
     inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
-    outputTokens: { total: output, text: output, reasoning: 0 },
+    outputTokens: { total: text + reasoning, text, reasoning },
 });
 
 type Call = { tool: string; input: object };
-export type Answer = Call | { calls: Call[] } | { text: string };
+export type Answer = Call | { calls: Call[] } | { text: string } | (Call & { reasoning: string; reasoningTokens: number });
 
 export function scriptedModel(answers: Answer[], delayMs: number) {
     const prompts: LanguageModelV4CallOptions["prompt"][] = [];
@@ -24,18 +24,21 @@ export function scriptedModel(answers: Answer[], delayMs: number) {
                     ? {
                           content: [{ type: "text", text: answer.text }],
                           finishReason: { unified: "stop", raw: undefined },
-                          usage: usage(150, 12),
+                          usage: usage(150, { text: 12, reasoning: 0 }),
                           warnings: [],
                       }
                     : {
-                          content: ("calls" in answer ? answer.calls : [answer]).map((call, i) => ({
-                              type: "tool-call",
-                              toolCallId: `call-${prompts.length}-${i}`,
-                              toolName: call.tool,
-                              input: JSON.stringify(call.input),
-                          })),
+                          content: [
+                              ...("reasoning" in answer ? [{ type: "reasoning" as const, text: answer.reasoning }] : []),
+                              ...("calls" in answer ? answer.calls : [answer]).map((call, i) => ({
+                                  type: "tool-call" as const,
+                                  toolCallId: `call-${prompts.length}-${i}`,
+                                  toolName: call.tool,
+                                  input: JSON.stringify(call.input),
+                              })),
+                          ],
                           finishReason: { unified: "tool-calls", raw: undefined },
-                          usage: usage(100, 10),
+                          usage: usage(100, { text: 10, reasoning: "reasoning" in answer ? answer.reasoningTokens : 0 }),
                           warnings: [],
                       };
             return result;

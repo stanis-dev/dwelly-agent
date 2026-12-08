@@ -43,13 +43,15 @@ function callsThatNeverRan(step: ModelStep, ran: ToolStep[]) {
     });
 }
 
+const said = (step: ModelStep) => step.output.text || step.output.reasoning.replaceAll("**", "");
+
 function agentLines(step: ModelStep, ran: ToolStep[]): StepLine[] {
     if (ran.length === 0 && step.output.toolCalls.some(call => call.tool === "escalate")) {
         return [{ kind: "agent", title: "Agent", summary: "Escalated to a person", failed: false, step, decidedBy: null }];
     }
     const neverRan = callsThatNeverRan(step, ran);
     const failed = neverRan.length > 0;
-    const summary = failed ? `called ${neverRan.map(call => call.tool).join(", ")}, which never ran` : step.output.text;
+    const summary = failed ? `called ${neverRan.map(call => call.tool).join(", ")}, which never ran` : said(step);
     const agent: StepLine[] = summary ? [{ kind: "agent", title: "Agent", summary, failed, step, decidedBy: null }] : [];
     return [...agent, ...ran.map(tool => toolLine(tool, step))];
 }
@@ -76,7 +78,7 @@ export const stepLines = (steps: Step[]): StepLine[] =>
 
 function rawAgentLine(step: ModelStep): StepLine {
     const calls = step.output.toolCalls.map(call => call.tool);
-    const summary = step.output.text || (calls.length ? `calls ${calls.join(", ")}` : "stops");
+    const summary = said(step) || (calls.length ? `calls ${calls.join(", ")}` : "stops");
     return { kind: "agent", title: "Agent", summary, failed: false, step, decidedBy: null };
 }
 

@@ -43,6 +43,24 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     expect(JSON.stringify(prompts[0])).toContain("message.received");
 });
 
+test("a model call that reasoned keeps its reasoning summary and its reasoning tokens on the step", async () => {
+    const db = openDb(":memory:");
+    const reasoned = { tool: "createCase", input: leakReport, reasoning: "**Checking leak location**", reasoningTokens: 42 };
+    const { model } = scriptedModel([reasoned, { text: "" }], 0);
+
+    const turnId = await handleEvent(db, {
+        event: tenantEmail("Water is pouring through my bathroom ceiling!", "Emma Clarke"),
+        scenarioId: null,
+        agent: { model, world: evalWorld(fakeWorldApi()) },
+        guard: guardSays(cleanVerdict, 0),
+    });
+
+    const [guard, decided, , stopped] = getTurn(db, turnId)?.steps ?? [];
+    expect(guard).toMatchObject({ output: { reasoning: "" }, reasoningTokens: 0 });
+    expect(decided).toMatchObject({ output: { reasoning: "**Checking leak location**", toolCalls: [{ tool: "createCase" }] }, reasoningTokens: 42 });
+    expect(stopped).toMatchObject({ output: { reasoning: "" }, reasoningTokens: 0 });
+});
+
 test("each step is saved the moment it ends, so a turn cut off mid-way keeps what it did", async () => {
     const db = openDb(":memory:");
     let midway: ReturnType<typeof getTurn>;

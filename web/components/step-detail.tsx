@@ -81,6 +81,10 @@ const toolFacts = (step: ToolStep): [string, ReactNode][] =>
               ],
           ];
 
+function Reasoning({ step }: { step: ModelStep }) {
+    return step.output.reasoning ? <p className="mb-2 text-sm whitespace-pre-wrap text-muted-foreground">{step.output.reasoning}</p> : null;
+}
+
 function ModelOutput({ step }: { step: ModelStep }) {
     const verdict = step.name === guardName ? guardVerdict(step) : null;
     if (verdict) {
@@ -96,6 +100,7 @@ function ModelOutput({ step }: { step: ModelStep }) {
     }
     return (
         <>
+            <Reasoning step={step} />
             {step.output.text && <p className="text-sm whitespace-pre-wrap">{step.output.text}</p>}
             {step.output.toolCalls.map((call, i) => (
                 <div key={i} className="mt-2">
@@ -110,7 +115,7 @@ function ModelOutput({ step }: { step: ModelStep }) {
 const modelFacts = (step: ModelStep): [string, ReactNode][] => [
     ["Model", step.model],
     ...timing(step),
-    ["Tokens", `${step.inputTokens ?? "?"} in · ${step.outputTokens ?? "?"} out`],
+    ["Tokens", `${step.inputTokens ?? "?"} in · ${step.outputTokens ?? "?"} out · ${step.reasoningTokens ?? "?"} reasoning`],
     ["Cost", dollars(step.cost)],
     ["Finish", step.finishReason],
 ];
@@ -119,6 +124,9 @@ function DecidedBy({ step }: { step: ModelStep }) {
     return (
         <Section label="Decided by">
             <Facts facts={modelFacts(step)} />
+            <div className="mt-2">
+                <Reasoning step={step} />
+            </div>
             {step.output.text && <p className="mt-2 text-sm whitespace-pre-wrap">{step.output.text}</p>}
             <div className="mt-3">
                 <Messages messages={step.input} />

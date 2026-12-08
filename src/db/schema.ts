@@ -6,7 +6,7 @@ import type { ModelId } from "../harness/model.ts";
 import type { Case, Event } from "../world/schemas.ts";
 
 type Timing = { startedAt: string; durationMs: number };
-type Tokens = { inputTokens: number | null; outputTokens: number | null; cost: number };
+type Tokens = { inputTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; cost: number };
 
 export type ModelStep = Timing &
     Tokens & {
@@ -14,7 +14,7 @@ export type ModelStep = Timing &
         name: string;
         model: ModelId;
         input: ModelMessage[];
-        output: { text: string; toolCalls: { tool: string; input: unknown }[] };
+        output: { text: string; reasoning: string; toolCalls: { tool: string; input: unknown }[] };
         finishReason: FinishReason;
     };
 

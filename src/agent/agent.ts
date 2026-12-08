@@ -32,6 +32,7 @@ export function runAgent(db: Db, { model, world, stopOnToolError }: Agent, { eve
     return generateText({
         model: model.languageModel,
         instructions: systemPrompt,
+        reasoning: "medium",
         tools,
         toolsContext: {
             createCase: { world, db, turnId, reporterId: event.actor?.id ?? null },

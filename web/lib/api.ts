@@ -29,10 +29,11 @@ const ModelStep = z.object({
     name: z.string(),
     model: z.string(),
     input: z.array(Message),
-    output: z.object({ text: z.string(), toolCalls: z.array(z.object({ tool: z.string(), input: z.unknown() })) }),
+    output: z.object({ text: z.string(), reasoning: z.string(), toolCalls: z.array(z.object({ tool: z.string(), input: z.unknown() })) }),
     finishReason: z.string(),
     inputTokens: z.number().nullable(),
     outputTokens: z.number().nullable(),
+    reasoningTokens: z.number().nullable(),
     cost: z.number(),
 });
 export type ModelStep = z.infer<typeof ModelStep>;

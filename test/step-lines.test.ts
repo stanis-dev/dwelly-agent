@@ -3,20 +3,23 @@ import type { ModelStep, ToolStep } from "../web/lib/api.ts";
 import { stepLines } from "../web/lib/step-lines.ts";
 
 const at = { startedAt: "2026-12-09T13:00:00Z", durationMs: 1 };
-const model = (name: string, text: string, tools: string[]): ModelStep => ({
+type Said = { text: string; reasoning: string };
+const model = (name: string, { text, reasoning }: Said, tools: string[]): ModelStep => ({
     ...at,
     kind: "model",
     name,
     model: "gpt-6-luna",
     input: [],
-    output: { text, toolCalls: tools.map(tool => ({ tool, input: {} })) },
+    output: { text, reasoning, toolCalls: tools.map(tool => ({ tool, input: {} })) },
     finishReason: tools.length ? "tool-calls" : "stop",
     inputTokens: 1,
     outputTokens: 1,
+    reasoningTokens: reasoning ? 1 : 0,
     cost: 0,
 });
-const guard = (verdict: object) => model("message-guard", JSON.stringify(verdict), []);
-const agent = (text: string, ...tools: string[]) => model("agent", text, tools);
+const guard = (verdict: object) => model("message-guard", { text: JSON.stringify(verdict), reasoning: "" }, []);
+const agent = (text: string, ...tools: string[]) => model("agent", { text, reasoning: "" }, tools);
+const reasoningAgent = (reasoning: string, ...tools: string[]) => model("agent", { text: "", reasoning }, tools);
 const tool = (name: string, input: object, error: string | null): ToolStep => ({ ...at, kind: "tool", name, input, output: null, error });
 
 const clean = guard({ flagged: false, category: "none", reason: "A repair report." });
@@ -45,6 +48,13 @@ describe("stepLines", () => {
     it("keeps a model call that wrote text, ahead of its tools", () => {
         expect(shape(stepLines([agent("Water near electrics: emergency.", "createCase"), createCase]))).toEqual([
             { kind: "agent", title: "Agent", summary: "Water near electrics: emergency.", failed: false },
+            { kind: "tool", title: "createCase", summary: "title: Leak · urgency: emergency", failed: false },
+        ]);
+    });
+
+    it("keeps a model call that reasoned, ahead of its tools, with the summary's heading in plain text", () => {
+        expect(shape(stepLines([reasoningAgent("**Checking leak location**", "createCase"), createCase, agent("")]))).toEqual([
+            { kind: "agent", title: "Agent", summary: "Checking leak location", failed: false },
             { kind: "tool", title: "createCase", summary: "title: Leak · urgency: emergency", failed: false },
         ]);
     });

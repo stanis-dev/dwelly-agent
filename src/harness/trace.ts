@@ -40,6 +40,7 @@ const turnSteps: Telemetry = {
                 input: turn.modelInputs.get(call.callId) ?? [],
                 output: {
                     text: call.content.flatMap(part => (part.type === "text" ? [part.text] : [])).join(""),
+                    reasoning: call.content.flatMap(part => (part.type === "reasoning" && part.text ? [part.text] : [])).join("\n\n"),
                     toolCalls: call.content.flatMap(part => (part.type === "tool-call" ? [toolCall(part)] : [])),
                 },
                 finishReason: call.finishReason,
@@ -47,6 +48,7 @@ const turnSteps: Telemetry = {
                 durationMs: Math.round(call.performance.responseTimeMs),
                 inputTokens: call.usage.inputTokens ?? null,
                 outputTokens: call.usage.outputTokens ?? null,
+                reasoningTokens: call.usage.outputTokenDetails.reasoningTokens ?? null,
                 cost: cost(model, call.usage),
             });
         });
