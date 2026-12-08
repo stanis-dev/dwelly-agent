@@ -5,7 +5,7 @@ import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { openDb } from "./db/client.ts";
-import { chatgptModel, ModelId } from "./harness/model.ts";
+import { chatgptModel, defaultModelId, ModelId } from "./harness/model.ts";
 import { httpWorld } from "./world/client.ts";
 import { pollOnce, skipStartedEvent } from "./world/intake.ts";
 
@@ -16,7 +16,7 @@ async function main() {
             WORLD_BASE_URL: z.url({ protocol: /^https?$/ }).default("https://167.172.96.156.sslip.io"),
             WORLD_TOKEN: z.string().trim().min(1),
             WORLD_STATE_DIR: z.string().min(1).default("data/live"),
-            MODEL: ModelId.default("gpt-6-luna"),
+            MODEL: ModelId.default(defaultModelId),
         })
         .parse(process.env);
     const baseUrl = new URL(env.WORLD_BASE_URL).origin;
@@ -28,12 +28,7 @@ async function main() {
     console.log(`Session database: ${path}`);
     try {
         if (values.skip !== undefined) {
-            const cursor = z
-                .string()
-                .regex(/^-?\d+$/)
-                .transform(Number)
-                .pipe(z.int())
-                .parse(values.skip);
+            const cursor = z.coerce.number().int().parse(values.skip);
             skipStartedEvent(db, cursor);
             console.log(`Skipped unfinished event at next_cursor ${cursor}.`);
             return;

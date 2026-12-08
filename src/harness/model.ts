@@ -7,6 +7,7 @@ import { sharedFlight } from "./shared-flight.ts";
 
 export const ModelId = z.enum(["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]);
 export type ModelId = z.infer<typeof ModelId>;
+export const defaultModelId: ModelId = "gpt-6.1-terra";
 
 export type Model = { id: ModelId; languageModel: LanguageModel };
 export type Models = { agent: Model; guard: Model; judge: Model };
