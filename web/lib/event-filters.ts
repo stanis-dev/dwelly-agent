@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const eventFilters = z.object({
-    outcome: z.enum(["all", "handled", "escalated", "error", "skipped", "unfinished"]).catch("all"),
+    outcome: z.enum(["all", "handled", "escalated", "error"]).catch("all"),
     search: z.string().catch(""),
     sort: z.enum(["occurredAt", "cost"]).catch("occurredAt"),
     dir: z.enum(["asc", "desc"]).catch("desc"),

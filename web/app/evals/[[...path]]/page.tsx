@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
@@ -296,10 +297,11 @@ function Expectations({ kind, expectations, verdicts }: { kind: Expectation["kin
     );
 }
 
-function ScenarioDetail({ scenario, runs, onRun }: { scenario: Scenario; runs: Run[]; onRun: () => void }) {
-    const [picked, setPicked] = useState<number>();
+type ScenarioDetailProps = { scenario: Scenario; runs: Run[]; replay: number | undefined; onPick: (replay: number) => void; onRun: () => void };
+
+function ScenarioDetail({ scenario, runs, replay, onPick, onRun }: ScenarioDetailProps) {
     const firstFailed = runs.findIndex(run => run !== "running" && !hasPassed(run));
-    const shownIndex = picked ?? Math.max(firstFailed, 0);
+    const shownIndex = replay !== undefined && replay <= runs.length ? replay - 1 : Math.max(firstFailed, 0);
     const shown = runs.at(shownIndex);
     const done = finished(shown);
     const running = runs.includes("running");
@@ -324,7 +326,7 @@ function ScenarioDetail({ scenario, runs, onRun }: { scenario: Scenario; runs: R
             {runs.length > 1 && (
                 <div className="flex flex-wrap gap-1">
                     {runs.map((run, i) => (
-                        <Button key={i} size="xs" variant={i === shownIndex ? "secondary" : "ghost"} onClick={() => setPicked(i)}>
+                        <Button key={i} size="xs" variant={i === shownIndex ? "secondary" : "ghost"} onClick={() => onPick(i + 1)}>
                             {i + 1}
                             <RunMark run={run} />
                         </Button>
@@ -348,9 +350,6 @@ function ScenarioDetail({ scenario, runs, onRun }: { scenario: Scenario; runs: R
             {done && (
                 <>
                     <Separator />
-                    <Link href={`/evals/runs/${done.turn.id}`} className="self-start text-sm underline-offset-4 hover:underline">
-                        Open run trace
-                    </Link>
                     <TurnSteps turn={done.turn} />
                 </>
             )}
@@ -416,12 +415,18 @@ async function runOnce(id: string): Promise<Run> {
     }
 }
 
+function openedIn(pathname: string) {
+    const [id, replay] = pathname.split("/").slice(2).map(decodeURIComponent);
+    return { id, replay: replay ? Number(replay) : undefined };
+}
+
+const openEval = (id: string, replay?: number) => window.history.pushState(null, "", `/evals/${encodeURIComponent(id)}${replay ? `/${replay}` : ""}`);
+
 export default function Evals() {
+    const opened = openedIn(usePathname());
     const [scenarios, setScenarios] = useState<Scenario[]>([]);
     const [results, setResults] = useState<Record<string, Run[]>>({});
-    const [selectedId, setSelectedId] = useState<string>();
     const [times, setTimes] = useState(1);
-    const [batch, setBatch] = useState(0);
     const [fullRunCost, setFullRunCost] = useState<number>();
     const [folded, setFolded] = useState<string[]>([]);
 
@@ -436,7 +441,9 @@ export default function Evals() {
     }, []);
 
     function run(id: string) {
-        setBatch(b => b + 1);
+        if (opened.id === id && opened.replay) {
+            window.history.replaceState(null, "", `/evals/${encodeURIComponent(id)}`);
+        }
         setResults(r => ({ ...r, [id]: Array.from({ length: times }, (): Run => "running") }));
         return Array.from({ length: times }, async (_, i) => {
             const result = await inLane(() => runOnce(id));
@@ -462,22 +469,19 @@ export default function Evals() {
             <span className="min-w-0 truncate">{c.name}</span>
         </TabsTrigger>
     );
-    const selected = scenarios.find(c => c.id === selectedId) ?? scenarios.at(0);
+    const selected = scenarios.find(c => c.id === opened.id) ?? scenarios.at(0);
     const caseIds = [...new Set(scenarios.flatMap(c => (c.case ? [c.case.id] : [])))];
     const allFolded = caseIds.length > 0 && caseIds.every(id => folded.includes(id));
     const foldAllLabel = allFolded ? "Unfold all cases" : "Fold all cases";
 
     return (
         <main className="page-column h-full">
-            <Tabs orientation="vertical" value={selected?.id ?? ""} onValueChange={setSelectedId} className="h-full gap-0">
+            <Tabs orientation="vertical" value={selected?.id ?? ""} onValueChange={id => openEval(id)} className="h-full gap-0">
                 <ResizablePanelGroup>
                     <ResizablePanel defaultSize={280} minSize={200} maxSize={640}>
                         <aside className="flex h-full flex-col gap-3 overflow-y-auto py-6 pr-3">
                             <div className="flex items-center gap-2">
                                 <h1 className="text-lg font-medium">Evals</h1>
-                                <Link href="/evals/runs" className="text-xs underline-offset-4 hover:underline">
-                                    Run history
-                                </Link>
                                 <Select value={String(times)} onValueChange={count => setTimes(Number(count))}>
                                     <SelectTrigger size="sm" aria-label="Runs per scenario">
                                         <SelectValue />
@@ -535,6 +539,9 @@ export default function Evals() {
                                     })}
                                 </div>
                             ))}
+                            <Link href="/evals/runs" className="px-1.5 text-xs text-muted-foreground underline-offset-4 hover:underline">
+                                Run history
+                            </Link>
                         </aside>
                     </ResizablePanel>
                     <ResizableHandle />
@@ -542,9 +549,10 @@ export default function Evals() {
                         {selected && (
                             <TabsContent value={selected.id} className="h-full overflow-y-auto py-6 pl-6">
                                 <ScenarioDetail
-                                    key={`${selected.id}:${batch}`}
                                     scenario={selected}
                                     runs={results[selected.id] ?? []}
+                                    replay={selected.id === opened.id ? opened.replay : undefined}
+                                    onPick={replay => openEval(selected.id, replay)}
                                     onRun={() => run(selected.id)}
                                 />
                             </TabsContent>

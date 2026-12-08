@@ -56,8 +56,10 @@ describe("stepLines", () => {
         ]);
     });
 
-    it.each(["escalate", "deferToHuman"])("recognizes %s in new and historical escalation traces", name => {
-        expect(shape(stepLines([agent("", "createCase", name)]))).toEqual([{ kind: "agent", title: "Agent", summary: "Escalated to a person", failed: false }]);
+    it("shows an escalation, and not the sibling calls it held back", () => {
+        expect(shape(stepLines([agent("", "createCase", "escalate")]))).toEqual([
+            { kind: "agent", title: "Agent", summary: "Escalated to a person", failed: false },
+        ]);
     });
 
     it("shows a tool that failed with its error", () => {

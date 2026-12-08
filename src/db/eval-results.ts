@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, like, or } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { evalResults, turns } from "./schema.ts";
 import { withStepsByStartTime } from "./turns.ts";
@@ -24,4 +24,18 @@ export function lastJudgedTurn(db: Db, scenarioId: string) {
         .limit(1)
         .get();
     return last ? { ...last, turn: withStepsByStartTime(last.turn) } : null;
+}
+
+const runsPerPage = 50;
+
+export function listEvalRuns(db: Db, { page, search }: { page: number; search: string }) {
+    const runs = db
+        .select({ id: turns.id, scenarioId: turns.scenarioId, startedAt: turns.startedAt, outcome: turns.outcome })
+        .from(turns)
+        .where(and(isNotNull(turns.scenarioId), search ? or(like(turns.scenarioId, `%${search}%`), like(turns.id, `%${search}%`)) : undefined))
+        .orderBy(desc(turns.startedAt))
+        .limit(runsPerPage + 1)
+        .offset((page - 1) * runsPerPage)
+        .all();
+    return { runs: runs.slice(0, runsPerPage), hasNext: runs.length > runsPerPage };
 }

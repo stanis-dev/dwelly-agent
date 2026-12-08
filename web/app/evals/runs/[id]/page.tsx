@@ -20,9 +20,9 @@ export default async function EvalRunPage({ params }: { params: Promise<{ id: st
     return (
         <main className="page-column flex flex-col gap-4 py-6">
             <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
-                <Link href="/evals">
+                <Link href="/evals/runs">
                     <ArrowLeftIcon data-icon="inline-start" />
-                    All evals
+                    Run history
                 </Link>
             </Button>
             <header className="flex flex-col gap-1">

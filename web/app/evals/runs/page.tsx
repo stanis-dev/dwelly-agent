@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 import { OutcomeBadge } from "@/components/outcome-badge";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RunHistory({ searchParams }: { searchParams: Promise<{ page?: string; search?: string }> }) {
     const url = await searchParams;
-    const page = z.coerce.number().int().min(1).max(10_000_000).catch(1).parse(url.page);
+    const page = z.coerce.number().int().min(1).catch(1).parse(url.page);
     const search = url.search ?? "";
     const query = (n: number) => new URLSearchParams({ page: String(n), search }).toString();
     const history = await api(`/evals/runs?${query(page)}`, EvalRunHistory);
@@ -19,9 +20,12 @@ export default async function RunHistory({ searchParams }: { searchParams: Promi
     }
     return (
         <main className="page-column flex flex-col gap-4 py-6">
-            <Link href="/evals" className="self-start text-sm underline-offset-4 hover:underline">
-                Back to evals
-            </Link>
+            <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
+                <Link href="/evals">
+                    <ArrowLeftIcon data-icon="inline-start" />
+                    All evals
+                </Link>
+            </Button>
             <header className="flex flex-wrap items-center gap-4">
                 <h1 className="text-lg font-medium">Eval run history</h1>
                 <SearchBox placeholder="Search scenario or run ID" />

@@ -18,10 +18,8 @@ export async function dashboard(directory: string) {
     }
     const base = `http://127.0.0.1:${address.port}/events`;
     return {
-        db,
-        origin: `http://127.0.0.1:${address.port}`,
-        async request(path: string, method: "GET" | "POST"): Promise<unknown> {
-            const response = await fetch(base + path, { method });
+        async request(path: string): Promise<unknown> {
+            const response = await fetch(base + path);
             if (!response.ok) {
                 throw new Error(`${response.status} ${await response.text()}`);
             }

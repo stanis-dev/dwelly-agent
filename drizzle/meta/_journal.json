@@ -124,36 +124,8 @@
     {
       "idx": 17,
       "version": "6",
-      "when": 1796722721916,
-      "tag": "0017_world_events",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "6",
-      "when": 1796729889005,
-      "tag": "0018_event_review",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "6",
-      "when": 1796731713613,
-      "tag": "0019_escalations",
-      "breakpoints": true
-    },
-    {
-      "idx": 20,
-      "version": "6",
-      "when": 1796732518739,
-      "tag": "0020_standalone_event_acknowledgments",
-      "breakpoints": true
-    },
-    {
-      "idx": 21,
-      "version": "6",
       "when": 1796733937601,
-      "tag": "0021_read_only_events",
+      "tag": "0017_world_events",
       "breakpoints": true
     }
   ]

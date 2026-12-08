@@ -1,91 +1,54 @@
-import { realpathSync } from "node:fs";
 import { Router } from "express";
 import { z } from "zod";
-import type { Db } from "./db/client.ts";
-import { actualTraces, sourceEvents, type EventRecord } from "./db/events.ts";
+import { sessionEvents } from "./db/events.ts";
 import { discoverSessions, withSession, type SessionDirectories } from "./db/session-files.ts";
 import { getTurn } from "./db/turns.ts";
 
-const querySchema = z.object({
-    outcome: z.enum(["all", "handled", "escalated", "error", "skipped", "unfinished"]).default("all"),
-    search: z.string().trim().default(""),
-    sort: z.enum(["occurredAt", "startedAt", "cost"]).default("occurredAt"),
+const outcomes = { handled: ["handled"], escalated: ["flagged", "escalated", "unsupported"], error: ["started", "skipped"] } as const;
+
+const listQuery = z.object({
+    outcome: z.enum(["all", "handled", "escalated", "error"]).default("all"),
+    search: z.string().trim().toLowerCase().default(""),
+    sort: z.enum(["occurredAt", "cost"]).default("occurredAt"),
     dir: z.enum(["asc", "desc"]).default("desc"),
 });
 
-function collect(db: Db, paths: Map<string, string>) {
-    const records: EventRecord[] = [];
-    const unavailable: string[] = [];
-    const sharedPath = db.$client.name === ":memory:" ? null : realpathSync(db.$client.name);
-    const shared = actualTraces(db);
-    const sharedTraces = new Map(shared.map(t => [t.id, t]));
-    let sharedIsSession = false;
-    for (const [session, path] of paths) {
-        try {
-            if (realpathSync(path) === sharedPath) {
-                sharedIsSession = true;
-            }
-            const rows = withSession(path, source => sourceEvents(source, session, { sharedTraces }));
-            for (const row of rows) {
-                records.push(row);
-            }
-        } catch (error) {
-            console.error(`Cannot read event session ${session}`, error);
-            unavailable.push(session);
-        }
-    }
-    if (!sharedIsSession) {
-        const copied = new Set(records.flatMap(row => (row.turnId ? [row.turnId] : [])));
-        for (const row of sourceEvents(db, "shared", { copied, traces: shared })) {
-            records.push(row);
-        }
-    }
-    return { records, unavailable };
-}
-
-export function eventsRouter(db: Db, directories: SessionDirectories) {
+export function eventsRouter(directories: SessionDirectories) {
     const router = Router();
+
     router.get("/", (req, res) => {
-        const query = querySchema.parse(req.query);
-        const { records, unavailable } = collect(db, discoverSessions(directories));
-        const search = query.search.toLowerCase();
-        const items = records
+        const { outcome, search, sort, dir } = listQuery.parse(req.query);
+        const statuses: readonly string[] | null = outcome === "all" ? null : outcomes[outcome];
+        const direction = dir === "asc" ? 1 : -1;
+        const rows = [...discoverSessions(directories)]
+            .flatMap(([session, path]) => withSession(path, db => sessionEvents(db, session)))
             .filter(
                 row =>
-                    (query.outcome === "all" || row.outcome === query.outcome) &&
-                    (!search ||
-                        [row.sender, row.text, row.type, row.reason, row.guardCategory, row.eventId, row.session].some(value =>
-                            value?.toLowerCase().includes(search)
-                        ))
+                    (!statuses || statuses.includes(row.status)) &&
+                    (!search || [row.sender, row.text, row.type, row.reason, row.guardCategory].some(value => value?.toLowerCase().includes(search)))
             )
-            .map(({ event: _, ...summary }) => summary);
-        const direction = query.dir === "asc" ? 1 : -1;
-        items.sort((a, b) => {
-            const time = Date.parse(a.occurredAt) - Date.parse(b.occurredAt);
-            const cost = query.sort === "cost" ? (a.cost ?? 0) - (b.cost ?? 0) : 0;
-            return direction * (cost || time) || a.session.localeCompare(b.session) || a.key.localeCompare(b.key);
-        });
-        res.json({ items, unavailable });
+            .map(({ event: _, ...row }) => row)
+            .toSorted((a, b) =>
+                sort === "cost" ? direction * ((a.cost ?? 0) - (b.cost ?? 0)) : direction * (Date.parse(a.occurredAt) - Date.parse(b.occurredAt))
+            );
+        res.json(rows);
     });
 
-    router.get("/:session/:key", (req, res) => {
-        const { session, key } = req.params;
-        const paths = discoverSessions(directories);
-        const { records } = collect(db, paths);
-        const exact = records.find(row => row.session === session && row.key === key);
-        const row = exact ?? (session === "trace" || session === "shared" ? records.find(it => it.turnId === key) : undefined);
-        if (!row) {
+    router.get("/:session/:cursor", (req, res) => {
+        const { session, cursor } = req.params;
+        const path = discoverSessions(directories).get(session);
+        const found =
+            path &&
+            withSession(path, db => {
+                const row = sessionEvents(db, session).find(it => String(it.nextCursor) === cursor);
+                return row && { ...row, trace: row.turnId ? (getTurn(db, row.turnId) ?? null) : null };
+            });
+        if (!found) {
             res.status(404).json({ error: "No such event." });
             return;
         }
-        const path = paths.get(row.session);
-        const traceId = row.turnId;
-        let trace;
-        if (traceId) {
-            trace = path ? withSession(path, source => getTurn(source, traceId)) : undefined;
-            trace ??= getTurn(db, traceId);
-        }
-        res.json({ ...row, trace: trace ?? null });
+        res.json(found);
     });
+
     return router;
 }

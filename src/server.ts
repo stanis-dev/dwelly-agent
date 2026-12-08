@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { createApp } from "./app.ts";
 import { openDb } from "./db/client.ts";
-import { chatgptModel, ModelId } from "./harness/model.ts";
+import { chatgptModel, defaultModelId, ModelId } from "./harness/model.ts";
 
 const env = z
     .object({
         PORT: z.coerce.number().int(),
         DB_PATH: z.string().min(1),
-        MODEL: ModelId,
+        MODEL: ModelId.default(defaultModelId),
         WORLD_STATE_DIR: z.string().min(1).default("data/live"),
     })
     .parse(process.env);

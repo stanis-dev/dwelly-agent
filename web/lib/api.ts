@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { apiUrl } from "./api-url.ts";
+export const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
 const Outcome = z.enum(["handled", "flagged", "escalated", "step-limit", "error"]);
 
@@ -58,12 +58,11 @@ export const Turn = z.object({
 export type Turn = z.infer<typeof Turn>;
 export const EvalRunHistory = z.object({ runs: z.array(Turn.pick({ id: true, scenarioId: true, startedAt: true, outcome: true })), hasNext: z.boolean() });
 
+export const eventStatuses = ["started", "handled", "flagged", "escalated", "unsupported", "skipped"] as const;
 const EventRow = z.object({
     session: z.string(),
-    key: z.string(),
-    nextCursor: z.int().nullable(),
-    status: z.string(),
-    outcome: z.enum(["handled", "escalated", "error", "unfinished", "skipped"]),
+    nextCursor: z.int(),
+    status: z.enum(eventStatuses),
     eventId: z.string(),
     type: z.string(),
     text: z.string(),
@@ -74,22 +73,8 @@ const EventRow = z.object({
     turnId: z.string().nullable(),
     cost: z.number().nullable(),
 });
-export const EventList = z.object({ items: z.array(EventRow), unavailable: z.array(z.string()) });
-export const EventDetails = EventRow.extend({ event: Event.extend({ cursor: z.int().optional(), sim_ms: z.int().optional() }), trace: Turn.nullable() });
-export const outcomeLabels = { handled: "Handled", escalated: "Escalated", error: "Error", unfinished: "Unfinished", skipped: "Skipped" } as const;
-export function escalationLabel(status: string) {
-    if (status === "flagged") {
-        return "Guard blocked";
-    }
-    return status === "unsupported" ? "Unsupported event" : "Agent escalated";
-}
-export const sessionLabel = (session: string) => {
-    if (session === "shared") {
-        return "Shared history";
-    }
-    const [kind, id] = session.split("-");
-    return `${kind === "live" ? "Live" : "Story"} · ${id.slice(0, 8)}`;
-};
+export const EventList = z.array(EventRow);
+export const EventDetails = EventRow.extend({ event: Event, trace: Turn.nullable() });
 
 const ToolCheck = z.object({
     kind: z.literal("tool"),
