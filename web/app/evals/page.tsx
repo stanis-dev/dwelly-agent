@@ -15,6 +15,7 @@ import {
     XIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
@@ -347,6 +348,9 @@ function ScenarioDetail({ scenario, runs, onRun }: { scenario: Scenario; runs: R
             {done && (
                 <>
                     <Separator />
+                    <Link href={`/evals/runs/${done.turn.id}`} className="self-start text-sm underline-offset-4 hover:underline">
+                        Open run trace
+                    </Link>
                     <TurnSteps turn={done.turn} />
                 </>
             )}
@@ -471,6 +475,9 @@ export default function Evals() {
                         <aside className="flex h-full flex-col gap-3 overflow-y-auto py-6 pr-3">
                             <div className="flex items-center gap-2">
                                 <h1 className="text-lg font-medium">Evals</h1>
+                                <Link href="/evals/runs" className="text-xs underline-offset-4 hover:underline">
+                                    Run history
+                                </Link>
                                 <Select value={String(times)} onValueChange={count => setTimes(Number(count))}>
                                     <SelectTrigger size="sm" aria-label="Runs per scenario">
                                         <SelectValue />

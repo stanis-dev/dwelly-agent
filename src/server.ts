@@ -8,11 +8,12 @@ const env = z
         PORT: z.coerce.number().int(),
         DB_PATH: z.string().min(1),
         MODEL: ModelId,
+        WORLD_STATE_DIR: z.string().min(1).default("data/live"),
     })
     .parse(process.env);
 
 const model = chatgptModel(env.MODEL);
 
-createApp(openDb(env.DB_PATH), { agent: model, guard: model, judge: model }).listen(env.PORT, () => {
+createApp(openDb(env.DB_PATH), { agent: model, guard: model, judge: model }, { story: "data/stories", live: env.WORLD_STATE_DIR }).listen(env.PORT, () => {
     console.log(`listening on http://localhost:${env.PORT}`);
 });

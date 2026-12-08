@@ -44,6 +44,9 @@ function callsThatNeverRan(step: ModelStep, ran: ToolStep[]) {
 }
 
 function agentLines(step: ModelStep, ran: ToolStep[]): StepLine[] {
+    if (ran.length === 0 && step.output.toolCalls.some(call => call.tool === "escalate" || call.tool === "deferToHuman")) {
+        return [{ kind: "agent", title: "Agent", summary: "Escalated to a person", failed: false, step, decidedBy: null }];
+    }
     const neverRan = callsThatNeverRan(step, ran);
     const failed = neverRan.length > 0;
     const summary = failed ? `called ${neverRan.map(call => call.tool).join(", ")}, which never ran` : step.output.text;

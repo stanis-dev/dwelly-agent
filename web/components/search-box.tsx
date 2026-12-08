@@ -10,6 +10,7 @@ export function SearchBox({ placeholder }: { placeholder: string }) {
 
     function type(text: string) {
         const next = new URLSearchParams(params);
+        next.delete("page");
         if (text) {
             next.set("search", text);
         } else {

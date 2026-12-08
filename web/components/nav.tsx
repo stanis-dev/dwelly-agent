@@ -6,7 +6,7 @@ import { DwellyLogo } from "@/components/dwelly-logo";
 import { Button } from "@/components/ui/button";
 
 const links = [
-    { href: "/turns", label: "Turns" },
+    { href: "/events", label: "Events" },
     { href: "/evals", label: "Evals" },
 ];
 

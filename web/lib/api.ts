@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-export const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+import { apiUrl } from "./api-url.ts";
 
-const Outcome = z.enum(["handled", "flagged", "step-limit", "error"]);
+const Outcome = z.enum(["handled", "flagged", "escalated", "step-limit", "error"]);
 
 const Actor = z.object({ id: z.string(), role: z.string(), name: z.string() });
 
@@ -56,20 +56,40 @@ export const Turn = z.object({
     steps: z.array(Step),
 });
 export type Turn = z.infer<typeof Turn>;
+export const EvalRunHistory = z.object({ runs: z.array(Turn.pick({ id: true, scenarioId: true, startedAt: true, outcome: true })), hasNext: z.boolean() });
 
-export const TurnRows = z.array(
-    z.object({
-        id: z.string(),
-        scenarioId: z.string().nullable(),
-        eventType: z.string(),
-        channel: z.string(),
-        sender: z.string().nullable(),
-        text: z.string(),
-        startedAt: z.string(),
-        outcome: Outcome.nullable(),
-        cost: z.number(),
-    })
-);
+const EventRow = z.object({
+    session: z.string(),
+    key: z.string(),
+    nextCursor: z.int().nullable(),
+    status: z.string(),
+    outcome: z.enum(["handled", "escalated", "error", "unfinished", "skipped"]),
+    eventId: z.string(),
+    type: z.string(),
+    text: z.string(),
+    sender: z.string().nullable(),
+    occurredAt: z.string(),
+    guardCategory: z.string().nullable(),
+    reason: z.string().nullable(),
+    turnId: z.string().nullable(),
+    cost: z.number().nullable(),
+});
+export const EventList = z.object({ items: z.array(EventRow), unavailable: z.array(z.string()) });
+export const EventDetails = EventRow.extend({ event: Event.extend({ cursor: z.int().optional(), sim_ms: z.int().optional() }), trace: Turn.nullable() });
+export const outcomeLabels = { handled: "Handled", escalated: "Escalated", error: "Error", unfinished: "Unfinished", skipped: "Skipped" } as const;
+export function escalationLabel(status: string) {
+    if (status === "flagged") {
+        return "Guard blocked";
+    }
+    return status === "unsupported" ? "Unsupported event" : "Agent escalated";
+}
+export const sessionLabel = (session: string) => {
+    if (session === "shared") {
+        return "Shared history";
+    }
+    const [kind, id] = session.split("-");
+    return `${kind === "live" ? "Live" : "Story"} · ${id.slice(0, 8)}`;
+};
 
 const ToolCheck = z.object({
     kind: z.literal("tool"),

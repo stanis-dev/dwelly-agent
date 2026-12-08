@@ -1,53 +1,8 @@
-import { ArrowLeftIcon, CircleAlertIcon } from "lucide-react";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { IncomingEvent } from "@/components/incoming-event";
-import { OutcomeBadge } from "@/components/outcome-badge";
-import { TurnSteps } from "@/components/turn-steps";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { api, dayAndTime, turnDurationMs, Turn } from "@/lib/api";
+import { redirect } from "next/navigation";
+import { api, EventDetails } from "@/lib/api";
 
-export const dynamic = "force-dynamic";
-
-export default async function TurnPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OldTurnLink({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const turn = await api(`/turns/${id}`, Turn);
-    if (!turn) {
-        notFound();
-    }
-
-    return (
-        <main className="page-column flex flex-col gap-4 py-6">
-            <Button asChild variant="ghost" size="sm" className="-ml-2 self-start">
-                <Link href="/turns">
-                    <ArrowLeftIcon data-icon="inline-start" />
-                    All turns
-                </Link>
-            </Button>
-            <header className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                    <h1 className="text-lg font-medium" title={`turn ${turn.id}`}>
-                        {turn.event.actor?.name ?? turn.event.type}
-                    </h1>
-                    <OutcomeBadge outcome={turn.outcome} />
-                </div>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                    {dayAndTime(turn.startedAt)}
-                    {turn.scenarioId && ` · eval ${turn.scenarioId}`}
-                    {turnDurationMs(turn) != null && ` · ${turnDurationMs(turn)} ms`}
-                    {` · ${turn.model} · prompt ${turn.promptVersion}`}
-                </p>
-            </header>
-            <IncomingEvent event={turn.event} />
-            {turn.error && (
-                <Alert variant="destructive">
-                    <CircleAlertIcon />
-                    <AlertTitle>Turn failed</AlertTitle>
-                    <AlertDescription>{turn.error}</AlertDescription>
-                </Alert>
-            )}
-            <TurnSteps turn={turn} />
-        </main>
-    );
+    const event = await api(`/events/trace/${encodeURIComponent(id)}`, EventDetails);
+    redirect(event ? `/events/${event.session}/${event.key}` : `/evals/runs/${encodeURIComponent(id)}`);
 }
