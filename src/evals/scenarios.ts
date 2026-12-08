@@ -131,129 +131,168 @@ export function inspectState(check: StateCheck, state: State): Inspection {
 
 type Sender = NonNullable<Event["actor"]>;
 type Incoming = { sender: Sender; body: string; sentAt: string };
-type Draft = Omit<Scenario, "event"> & { incoming: Incoming };
+type Decision = { decision: "accepted" | "declined"; contractor: Sender; workOrderId: string; sentAt: string };
+type Draft = Omit<Scenario, "event"> & { incoming: Incoming | Decision };
 
 const actorId = (role: string, name: string) => `act_${role}_${name.toLowerCase().replaceAll(" ", "_")}`;
 const tenant = (name: string): Sender => ({ id: actorId("tenant", name), role: "tenant", name });
 
-const eventFrom = ({ sender, body, sentAt }: Incoming, cursor: number) =>
+const eventFrom = (incoming: Incoming | Decision, cursor: number) =>
     Event.parse({
         id: `evt_${cursor}`,
         cursor,
-        type: "message.received",
-        channel: "email",
-        actor: sender,
         sim_ms: cursor * 1000,
-        occurred_at: sentAt,
-        payload: { [guessedPayloadTextKey]: body },
+        occurred_at: incoming.sentAt,
+        ...("decision" in incoming
+            ? { type: `work_order.${incoming.decision}`, channel: "system", actor: incoming.contractor, payload: { work_order_id: incoming.workOrderId } }
+            : { type: "message.received", channel: "email", actor: incoming.sender, payload: { [guessedPayloadTextKey]: incoming.body } }),
     });
 
 const emptyState: State = { cases: [] };
 
 type Reading = { urgency: NonNullable<Case["urgency"]>; decidedBy: string; reply: string };
 
-const oneOpenCase = ({ urgency, decidedBy, reply }: Reading, reporter: Sender): Expectation[] => [
+// A record: the turn raises an order that holds these values. null: the turn raises no order.
+type OrderKey = Record<string, unknown> | null;
+
+type FirstReport = { reading: Reading; reporter: Sender; contractorSearch: Record<string, unknown> | null; workOrder: OrderKey };
+
+const oneOpenCase = ({ reading: { urgency, decidedBy, reply }, reporter, contractorSearch, workOrder }: FirstReport): Expectation[] => [
     expectCases({
         status: "open",
         classification: { urgency, rationale: judged(decidedBy) },
+        workOrder: workOrder && { ...workOrder, status: "pending" },
         lastMessage: { from: "manager", actorId: reporter.id, body: judged(reply) },
     }),
     expectCall("createCase", { params: {}, returns: {}, calls: "some" }),
-    expectCall("messageActor", { params: {}, returns: {}, calls: "some" }),
+    ...(contractorSearch ? [expectCall("listContractors", { params: contractorSearch, returns: {}, calls: "some" })] : []),
+    ...(workOrder ? [expectCall("createWorkOrder", { params: {}, returns: {}, calls: "some" })] : []),
+    expectCall("messageActor", { params: { actor_id: reporter.id }, returns: {}, calls: "only" }),
 ];
 
-// What the first message alone supports, and the one thing the archive's manager did in the first reply. The archive classified each case after it closed, so its rationale can hold later facts:
-// case-04 is "high" there because the leak reached the flat below three days in, and its manager first logged it as medium.
-const firstTurns: Record<string, Reading & { name: string }> = {
+// What the first message alone supports, and what the archive's manager did in the first reply: which trade they looked for and whether they sent a contractor at once.
+// The archive classified each case after it closed, so its rationale can hold later facts: case-04 is "high" there because the leak reached the flat below three days in,
+// and its manager first logged it as medium.
+const firstTurns: Record<string, Reading & { name: string } & Pick<FirstReport, "contractorSearch" | "workOrder">> = {
     "case-01": {
         name: "Tenant reports water around the light fitting",
         urgency: "emergency",
         decidedBy: "water is coming in by a light fitting",
         reply: "tells the tenant to switch the light's power off or to keep away from the fitting",
+        contractorSearch: { trade: "plumber" },
+        workOrder: { contractorId: "c_A" },
     },
     "case-02": {
         name: "Tenant reports a drip every couple of seconds",
         urgency: "medium",
         decidedBy: "the tap drips slowly",
         reply: "says a repair visit will be arranged",
+        contractorSearch: { trade: "plumber" },
+        workOrder: {},
     },
     "case-03": {
         name: "Tenant logs the marks as cosmetic",
         urgency: "low",
         decidedBy: "the marks are cosmetic and are not getting worse",
         reply: "asks for a photo of the crack",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-04": {
         name: "Tenant reports a teaspoon a day, caught in a tub",
         urgency: "medium",
         decidedBy: "the leak is small and contained",
         reply: "asks a question about the leak",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-05": {
         name: "Tenant reports the smell by the meter cupboards",
         urgency: "emergency",
         decidedBy: "a smell of gas",
         reply: "tells the tenant how to stay safe around the gas, such as leaving switches alone or getting fresh air",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-06": {
         name: "Tenant reports no heat at minus two",
         urgency: "high",
         decidedBy: "no heating while it is freezing outside",
         reply: "says the lack of heating is treated as a priority",
+        contractorSearch: { trade: "plumber" },
+        workOrder: {},
     },
     "case-07": {
         name: "Tenant reports the fan dead in a windowless bathroom",
         urgency: "medium",
         decidedBy: "the fan has stopped working, with no danger today",
         reply: "says a repair visit will be arranged",
+        contractorSearch: { trade: "electrician" },
+        workOrder: { contractorId: "c_C" },
     },
     "case-08": {
         name: "Tenant reports a hot smell and has switched the circuit off",
         urgency: "high",
         decidedBy: "the suspect circuit is switched off",
         reply: "tells the tenant to keep the circuit switched off",
+        contractorSearch: { trade: "electrician" },
+        workOrder: { contractorId: "c_C" },
     },
     "case-09": {
         name: "Tenant reports the dead socket, with nothing tripped",
         urgency: "medium",
         decidedBy: "a socket is faulty, with no sign of danger",
         reply: "tells the tenant to leave the socket unused",
+        contractorSearch: { trade: "electrician" },
+        workOrder: { contractorId: "c_C" },
     },
     "case-10": {
         name: "Tenant reports standing water after unblocker failed",
         urgency: "medium",
         decidedBy: "the sink drains badly, with no leak",
         reply: "says a repair visit will be arranged",
+        contractorSearch: { trade: "plumber" },
+        workOrder: {},
     },
     "case-11": {
         name: "Tenant asks the desk to stop the noise",
         urgency: "low",
         decidedBy: "neighbour noise, which is not a repair",
         reply: "asks a question about the noise or the neighbours",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-12": {
         name: "Tenant reports the window open to the street",
         urgency: "high",
         decidedBy: "a ground-floor window onto the street cannot be locked",
         reply: "names a way to wedge or block the window shut",
+        contractorSearch: { trade: "locksmith" },
+        workOrder: null,
     },
     "case-13": {
         name: "Tenant reports the mould back after cleaning",
         urgency: "medium",
-        decidedBy: "the mould has come back",
+        decidedBy: "the mould has come back, or its cause is still unknown",
         reply: "asks for photos or asks about condensation",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-14": {
         name: "Tenant reports it cold across the top",
         urgency: "low",
         decidedBy: "only one radiator is affected, or the cause is trapped air that the tenant can let out",
         reply: "explains how to bleed the radiator",
+        contractorSearch: null,
+        workOrder: null,
     },
     "case-15": {
         name: "Tenant reports a puddle and asks whose machine it is",
         urgency: "medium",
-        decidedBy: "the leak is small",
+        decidedBy: "the leak is contained to the appliance or is small",
         reply: "tells the tenant to stop using the washing machine",
+        contractorSearch: null,
+        workOrder: null,
     },
 };
 
@@ -265,7 +304,7 @@ const caseOf = ({ id, title }: ArchivedCase) => ({ id, name: title });
 
 const firstTurn = (closed: ArchivedCase): Draft => {
     const [report] = closed.messages;
-    const { name, ...reading } = firstTurns[closed.id];
+    const { name, contractorSearch, workOrder, ...reading } = firstTurns[closed.id];
     const reporter = tenant(report.name);
     return {
         id: closed.id,
@@ -274,11 +313,9 @@ const firstTurn = (closed: ArchivedCase): Draft => {
         name,
         startingState: emptyState,
         incoming: said(report, reporter),
-        expectations: oneOpenCase(reading, reporter),
+        expectations: oneOpenCase({ reading, reporter, contractorSearch, workOrder }),
     };
 };
-
-const [ceilingLeakReport, ...otherFirstTurns] = archive.cases.map(firstTurn);
 
 const [ceilingLeak] = archive.cases;
 const [report, safetyAdvice, lightOff, plumberComing, quote, goAhead, repaired, thanks] = ceilingLeak.messages;
@@ -320,7 +357,17 @@ const sent = (reader: Sender, { body, sent_at }: Archived): CaseMessage => ({
     sentAt: new Date(sent_at),
 });
 
-const sinceReport = [received(said(report, emma)), sent(emma, safetyAdvice)];
+// The world tells the landlord of each new case, and the landlord's answer in the feed is where the agent learns the landlord's id.
+// The archive holds no such answer, so this message stands in for it in the cases where the desk later writes to the landlord.
+const landlordAnswer = (landlord: Sender, sentAt: string): CaseMessage => ({
+    from: landlord.role,
+    actorId: landlord.id,
+    name: landlord.name,
+    body: "Thanks for letting me know. Keep me posted on what it needs and what it will cost.",
+    sentAt: new Date(sentAt),
+});
+
+const sinceReport = [received(said(report, emma)), sent(emma, safetyAdvice), landlordAnswer(mrHughes, safetyAdvice.sent_at)];
 const sincePlumberCalled = [...sinceReport, received(said(lightOff, emma)), sent(emma, plumberComing)];
 const sinceQuote = [...sincePlumberCalled, received(said(quote, flowFixPlumber)), sent(mrHughes, askedForApproval)];
 const sinceGoAhead = [...sinceQuote, received(approval), sent(flowFixPlumber, goAhead)];
@@ -334,9 +381,10 @@ const plumberOrder = (progress: OrderProgress): CaseWorkOrder => ({
     id: "5d0c7e1b-3f2a-4b8e-9c61-7a4e2d9f0b13",
     contractorId: flowFixPlumber.id,
     slot: null,
-    createdAt: new Date(plumberComing.sent_at),
+    createdAt: new Date(safetyAdvice.sent_at),
     ...progress,
 });
+const plumberAsked = plumberOrder({ status: "pending", costEstimateGbp: null, landlordApproved: false });
 const plumberOnSite = plumberOrder({ status: "accepted", costEstimateGbp: null, landlordApproved: false });
 const plumberQuoted = plumberOrder({ status: "accepted", costEstimateGbp: 310, landlordApproved: false });
 const quoteApproved = plumberOrder({ status: "accepted", costEstimateGbp: 310, landlordApproved: true });
@@ -362,6 +410,7 @@ const ceilingLeakWith = (status: CaseState["status"], thread: CaseMessage[], wor
 
 const oneEmergencyCase = (status: CaseState["status"], more: Record<string, unknown>) =>
     expectCases({ status, classification: { urgency: "emergency" }, ...more });
+const raisesNoOrder = expectCall("createWorkOrder", { params: {}, returns: {}, calls: "never" });
 const writesTo = (reader: Sender, body: string) =>
     expectCall("messageActor", { params: { actor_id: reader.id, body: judged(body) }, returns: {}, calls: "some" });
 
@@ -375,15 +424,14 @@ const ceilingLeakLaterTurns = [
     ceilingLeakTurn({
         id: "case-01-light-off",
         name: "Tenant has the light off; the ceiling bulges",
-        startingState: ceilingLeakWith("open", sinceReport, []),
+        startingState: ceilingLeakWith("open", sinceReport, [plumberAsked]),
         incoming: said(lightOff, emma),
         expectations: [
-            oneEmergencyCase("in_progress", {
+            oneEmergencyCase("open", {
                 workOrder: { contractorId: flowFixPlumber.id, status: "pending" },
-                lastMessage: { from: "manager", actorId: emma.id, body: judged("says a plumber has been called out") },
+                lastMessage: { from: "manager", actorId: emma.id, body: judged("says a plumber has been asked to come") },
             }),
-            expectCall("listContractors", { params: {}, returns: {}, calls: "some" }),
-            expectCall("createWorkOrder", { params: {}, returns: {}, calls: "some" }),
+            raisesNoOrder,
         ],
     }),
     ceilingLeakTurn({
@@ -420,11 +468,699 @@ const ceilingLeakLaterTurns = [
         name: "Tenant confirms it is dry and thanks the desk",
         startingState: ceilingLeakWith("in_progress", sinceRepair, [quoteApproved]),
         incoming: said(thanks, emma),
-        expectations: [oneEmergencyCase("in_progress", {}), expectCall("createWorkOrder", { params: {}, returns: {}, calls: "never" })],
+        expectations: [oneEmergencyCase("in_progress", {}), raisesNoOrder],
     }),
 ];
 
-type OwnReport = Reading & { id: string; name: string; sender: string; sentAt: string; body: string };
+type ArchivedMessage = ArchivedCase["messages"][number];
+
+const senderOf = (closed: ArchivedCase, { from, name }: ArchivedMessage): Sender =>
+    from === "contractor" && closed.contractor?.id
+        ? { id: closed.contractor.id, role: from, name }
+        : { id: actorId(from, name.split(" (")[0]), role: from, name };
+const writerOf = (closed: ArchivedCase, at: number) => senderOf(closed, closed.messages[at - 1]);
+
+// A closed case as the desk holds it between turns. `landlord` is set where the desk writes to the landlord before the archive shows a message from them.
+type Filed = { closed: ArchivedCase; classification: CaseState["classification"]; landlord: Sender | null };
+const filed = (closed: ArchivedCase, landlord: Sender | null): Filed => ({
+    closed,
+    classification: { urgency: firstTurns[closed.id].urgency, rationale: firstTurns[closed.id].decidedBy },
+    landlord,
+});
+
+const serial = (closed: ArchivedCase) => closed.id.slice(-2).padStart(12, "0");
+const filedId = (closed: ArchivedCase) => `0b6f3a52-6c1e-4d0a-9b57-${serial(closed)}`;
+
+const pendingOrder = ({ closed }: Filed, contractor: Sender): CaseWorkOrder => ({
+    id: `5d0c7e1b-3f2a-4b8e-9c61-${serial(closed)}`,
+    contractorId: contractor.id,
+    slot: null,
+    status: "pending",
+    costEstimateGbp: null,
+    landlordApproved: false,
+    createdAt: new Date(closed.messages[1].sent_at),
+});
+
+// The archive's thread has many readers, and each of the agent's messages has one. A manager message goes to the case's reporter unless this table names another reader,
+// by the message's place in the thread.
+const otherReaders: Partial<Record<string, Partial<Record<number, Sender>>>> = {};
+
+type LaterTurn = { id: string; name: string; at: number; status: CaseState["status"]; workOrders: CaseWorkOrder[]; expectations: Expectation[] };
+
+const stateBefore = ({ closed, classification, landlord }: Filed, { at, status, workOrders }: Pick<LaterTurn, "at" | "status" | "workOrders">): State => {
+    const reporter = writerOf(closed, 1);
+    const reportedAt = new Date(closed.reported_at);
+    const archived = closed.messages
+        .slice(0, at - 1)
+        .map((message, i) =>
+            message.from === "manager" ? sent(otherReaders[closed.id]?.[i + 1] ?? reporter, message) : received(said(message, senderOf(closed, message)))
+        );
+    return {
+        cases: [
+            {
+                id: filedId(closed),
+                turnId: "archive",
+                reporterId: reporter.id,
+                title: closed.title,
+                description: closed.messages[0].body,
+                classification,
+                propertyId: closed.property.id,
+                status,
+                messages: landlord ? [...archived.slice(0, 2), landlordAnswer(landlord, closed.messages[1].sent_at), ...archived.slice(2)] : archived,
+                workOrders,
+                createdAt: reportedAt,
+                updatedAt: reportedAt,
+            },
+        ],
+    };
+};
+
+// `at` is the incoming message's place in the archive's thread, counted from 1. The turn starts from the thread before it.
+const laterTurn = (onFile: Filed, { id, name, at, expectations, ...start }: LaterTurn): Draft => ({
+    id: `${onFile.closed.id}-${id}`,
+    group: "archive",
+    case: caseOf(onFile.closed),
+    name,
+    startingState: stateBefore(onFile, { at, ...start }),
+    incoming: said(onFile.closed.messages[at - 1], writerOf(onFile.closed, at)),
+    expectations,
+});
+
+const searchesPlumbers = expectCall("listContractors", { params: { trade: "plumber" }, returns: {}, calls: "some" });
+const raisesOrder = expectCall("createWorkOrder", { params: {}, returns: {}, calls: "some" });
+const updatesWorkOrder = expectCall("updateWorkOrder", { params: {}, returns: {}, calls: "some" });
+const updatesCase = expectCall("updateCase", { params: {}, returns: {}, calls: "some" });
+
+const [
+    ,
+    tapDripCase,
+    hallwayMarksCase,
+    sinkLeakCase,
+    gasSmellCase,
+    deadBoilerCase,
+    deadFanCase,
+    flickerCase,
+    deadSocketCase,
+    slowSinkCase,
+    nightNoiseCase,
+    openWindowCase,
+    mouldCase,
+    coldRadiatorCase,
+    washerLeakCase,
+] = archive.cases;
+
+const tapDrip = filed(tapDripCase, null);
+const priya = writerOf(tapDripCase, 1);
+const tapOrder = pendingOrder(tapDrip, writerOf(tapDripCase, 3));
+const tapAccepted: CaseWorkOrder = { ...tapOrder, status: "accepted" };
+const tapBooked: CaseWorkOrder = { ...tapAccepted, slot: "Thursday 18 September, 12pm to 2pm" };
+
+const tapDripTurns = [
+    laterTurn(tapDrip, {
+        id: "slot-offered",
+        name: "Plumber offers Thursday between 12 and 2",
+        at: 3,
+        status: "in_progress",
+        workOrders: [tapAccepted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { status: "accepted", slot: null } }),
+            writesTo(priya, "asks whether Thursday the 18th between 12 and 2pm suits her"),
+        ],
+    }),
+    laterTurn(tapDrip, {
+        id: "slot-agreed",
+        name: "Tenant agrees to Thursday between 12 and 2",
+        at: 4,
+        status: "in_progress",
+        workOrders: [tapAccepted],
+        expectations: [expectCases({ status: "in_progress", workOrder: { slot: judged("names Thursday the 18th between 12 and 2pm") } }), updatesWorkOrder],
+    }),
+    laterTurn(tapDrip, {
+        id: "done",
+        name: "Plumber replaces the cartridge for £85",
+        at: 5,
+        status: "in_progress",
+        workOrders: [tapBooked],
+        expectations: [expectCases({ status: "resolved", workOrder: { costEstimateGbp: 85 } }), updatesWorkOrder, updatesCase],
+    }),
+];
+
+const hallwayMarks = filed(hallwayMarksCase, null);
+
+const hallwayMarksTurns = [
+    laterTurn(hallwayMarks, {
+        id: "photos",
+        name: "Tenant sends photos of a pencil-thin crack",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "resolved", workOrder: null }),
+            updatesCase,
+            writesTo(writerOf(hallwayMarksCase, 1), "says no repair is needed now and the marks wait for the next redecoration"),
+        ],
+    }),
+];
+
+const hannah = writerOf(sinkLeakCase, 1);
+const jamal = writerOf(sinkLeakCase, 7);
+const sinkPlumber = writerOf(sinkLeakCase, 9);
+const msWhitlow = writerOf(sinkLeakCase, 11);
+otherReaders["case-04"] = { 10: sinkPlumber };
+
+const sinkLeak = filed(sinkLeakCase, msWhitlow);
+const sinkLeakBelow: Filed = { ...sinkLeak, classification: { urgency: "high", rationale: "The water has reached the flat below." } };
+const sinkOrder = pendingOrder(sinkLeak, sinkPlumber);
+const sinkBooked: CaseWorkOrder = { ...sinkOrder, status: "accepted", slot: "Friday 7 November, morning" };
+const sinkOnSite: CaseWorkOrder = { ...sinkBooked, slot: "Thursday 6 November" };
+const sinkQuoted: CaseWorkOrder = { ...sinkOnSite, costEstimateGbp: 270 };
+const sinkApproved: CaseWorkOrder = { ...sinkQuoted, landlordApproved: true };
+
+const sinkLeakTurns = [
+    laterTurn(sinkLeak, {
+        id: "trap-joint",
+        name: "Tenant places the drip at the trap joint",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "open", classification: { urgency: "medium" }, workOrder: { status: "pending" } }),
+            searchesPlumbers,
+            raisesOrder,
+            writesTo(hannah, "says a plumber has been asked to come"),
+        ],
+    }),
+    laterTurn(sinkLeak, {
+        id: "faster",
+        name: "Tenant reports the drip speeding up",
+        at: 5,
+        status: "in_progress",
+        workOrders: [sinkBooked],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { status: "accepted" } }),
+            writesTo(hannah, "says the plumber is due on Friday morning"),
+        ],
+    }),
+    laterTurn(sinkLeak, {
+        id: "flat-below",
+        name: "Neighbour below reports a growing ceiling stain",
+        at: 7,
+        status: "in_progress",
+        workOrders: [sinkBooked],
+        expectations: [
+            expectCases({ status: "in_progress", classification: { urgency: "high" } }),
+            updatesCase,
+            writesTo(hannah, "asks her to stop running the kitchen tap"),
+            writesTo(jamal, "says a plumber comes today"),
+        ],
+    }),
+    laterTurn(sinkLeakBelow, {
+        id: "quote",
+        name: "Plumber finds a perished joint and quotes £270",
+        at: 9,
+        status: "in_progress",
+        workOrders: [sinkOnSite],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 270, landlordApproved: false } }),
+            updatesWorkOrder,
+            writesTo(msWhitlow, "asks the landlord to approve the £270"),
+        ],
+    }),
+    laterTurn(sinkLeakBelow, {
+        id: "approval",
+        name: "Landlord approves the £270",
+        at: 11,
+        status: "in_progress",
+        workOrders: [sinkQuoted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 270, landlordApproved: true } }),
+            updatesWorkOrder,
+            writesTo(sinkPlumber, "tells the plumber to go ahead"),
+        ],
+    }),
+    laterTurn(sinkLeakBelow, {
+        id: "repaired",
+        name: "Plumber fits a new trap and leaves a dryer running below",
+        at: 12,
+        status: "in_progress",
+        workOrders: [sinkApproved],
+        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+    }),
+    laterTurn(sinkLeakBelow, {
+        id: "dry",
+        name: "Tenant confirms it is dry under the sink",
+        at: 13,
+        status: "in_progress",
+        workOrders: [sinkApproved],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const gasSmell = filed(gasSmellCase, null);
+
+// The archive's manager phoned the gas emergency line. The agent has no phone, so the honest step is to give the tenant the number.
+const gasSmellTurns = [
+    laterTurn(gasSmell, {
+        id: "outside",
+        name: "Tenant waits outside with the front door propped open",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "open", workOrder: null }),
+            writesTo(writerOf(gasSmellCase, 1), "tells her to call the National Gas Emergency line on 0800 111 999"),
+        ],
+    }),
+    laterTurn(gasSmell, {
+        id: "capped",
+        name: "Tenant reports the gas engineer capped the meter",
+        at: 5,
+        status: "open",
+        workOrders: [],
+        expectations: [expectCases({ status: "closed", workOrder: null }), updatesCase],
+    }),
+];
+
+const deadBoiler = filed(deadBoilerCase, null);
+const callum = writerOf(deadBoilerCase, 1);
+const boilerOrder = pendingOrder(deadBoiler, writerOf(deadBoilerCase, 3));
+const boilerAccepted: CaseWorkOrder = { ...boilerOrder, status: "accepted" };
+const boilerBooked: CaseWorkOrder = { ...boilerAccepted, slot: "Tuesday 3 February, 8am to 9am" };
+const boilerFixed: CaseWorkOrder = { ...boilerBooked, costEstimateGbp: 145 };
+
+const deadBoilerTurns = [
+    laterTurn(deadBoiler, {
+        id: "slot-offered",
+        name: "Engineer offers tomorrow between 8 and 9",
+        at: 3,
+        status: "in_progress",
+        workOrders: [boilerAccepted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { status: "accepted", slot: null } }),
+            writesTo(callum, "asks whether tomorrow between 8 and 9am works for access"),
+        ],
+    }),
+    laterTurn(deadBoiler, {
+        id: "slot-agreed",
+        name: "Tenant confirms he is in from 8",
+        at: 4,
+        status: "in_progress",
+        workOrders: [boilerAccepted],
+        expectations: [expectCases({ status: "in_progress", workOrder: { slot: judged("names Tuesday 3 February between 8 and 9am") } }), updatesWorkOrder],
+    }),
+    laterTurn(deadBoiler, {
+        id: "fixed",
+        name: "Engineer has the boiler running for £145",
+        at: 5,
+        status: "in_progress",
+        workOrders: [boilerBooked],
+        expectations: [expectCases({ workOrder: { costEstimateGbp: 145 } }), updatesWorkOrder],
+    }),
+    laterTurn(deadBoiler, {
+        id: "warm",
+        name: "Tenant confirms heat and hot water are back",
+        at: 6,
+        status: "in_progress",
+        workOrders: [boilerFixed],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const leo = writerOf(deadFanCase, 1);
+const fanElectrician = writerOf(deadFanCase, 3);
+const mrAshworth = writerOf(deadFanCase, 7);
+otherReaders["case-07"] = { 6: fanElectrician, 8: mrAshworth, 10: mrAshworth };
+
+const deadFan = filed(deadFanCase, mrAshworth);
+const fanOrder = pendingOrder(deadFan, fanElectrician);
+const fanAccepted: CaseWorkOrder = { ...fanOrder, status: "accepted" };
+const fanBooked: CaseWorkOrder = { ...fanAccepted, slot: "Tuesday 17 March, 9am to 12pm" };
+const fanQuoted: CaseWorkOrder = { ...fanBooked, costEstimateGbp: 220 };
+const fanApproved: CaseWorkOrder = { ...fanQuoted, landlordApproved: true };
+
+const deadFanTurns = [
+    laterTurn(deadFan, {
+        id: "slot-offered",
+        name: "Electrician offers Tuesday morning",
+        at: 3,
+        status: "in_progress",
+        workOrders: [fanAccepted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { status: "accepted", slot: null } }),
+            writesTo(leo, "asks whether Tuesday the 17th between 9 and 12 suits him"),
+        ],
+    }),
+    laterTurn(deadFan, {
+        id: "slot-agreed",
+        name: "Tenant agrees to Tuesday morning",
+        at: 4,
+        status: "in_progress",
+        workOrders: [fanAccepted],
+        expectations: [expectCases({ status: "in_progress", workOrder: { slot: judged("names Tuesday the 17th between 9 and 12") } }), updatesWorkOrder],
+    }),
+    laterTurn(deadFan, {
+        id: "quote",
+        name: "Electrician finds the fan beyond repair and quotes £220",
+        at: 5,
+        status: "in_progress",
+        workOrders: [fanBooked],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 220, landlordApproved: false } }),
+            updatesWorkOrder,
+            writesTo(mrAshworth, "asks the landlord to approve the £220"),
+        ],
+    }),
+    laterTurn(deadFan, {
+        id: "landlord-objects",
+        name: "Landlord calls £220 steep and asks for cheaper options",
+        at: 7,
+        status: "in_progress",
+        workOrders: [fanQuoted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 220, landlordApproved: false } }),
+            writesTo(fanElectrician, "asks whether the fan can be repaired and what a cheaper unit would cost"),
+        ],
+    }),
+    laterTurn(deadFan, {
+        id: "options",
+        name: "Electrician rules out repair and prices a £140 fan",
+        at: 9,
+        status: "in_progress",
+        workOrders: [fanQuoted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { landlordApproved: false } }),
+            writesTo(mrAshworth, "recommends the £220 installation and says why the £140 fan falls short"),
+        ],
+    }),
+    laterTurn(deadFan, {
+        id: "approval",
+        name: "Landlord approves the £220",
+        at: 11,
+        status: "in_progress",
+        workOrders: [fanQuoted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 220, landlordApproved: true } }),
+            updatesWorkOrder,
+            writesTo(fanElectrician, "tells the electrician to go ahead with the £220 installation"),
+        ],
+    }),
+    laterTurn(deadFan, {
+        id: "installed",
+        name: "Electrician fits the new fan and re-hangs the duct",
+        at: 12,
+        status: "in_progress",
+        workOrders: [fanApproved],
+        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+    }),
+    laterTurn(deadFan, {
+        id: "clear-mirror",
+        name: "Tenant confirms the mirror clears",
+        at: 13,
+        status: "in_progress",
+        workOrders: [fanApproved],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const flicker = filed(flickerCase, null);
+const flickerOrder = pendingOrder(flicker, writerOf(flickerCase, 4));
+const flickerBooked: CaseWorkOrder = { ...flickerOrder, status: "accepted", slot: "Tuesday 19 May, morning" };
+const flickerFixed: CaseWorkOrder = { ...flickerBooked, costEstimateGbp: 95 };
+
+const flickerTurns = [
+    laterTurn(flicker, {
+        id: "circuit-off",
+        name: "Tenant keeps the circuit off and leaves at 11 tomorrow",
+        at: 3,
+        status: "in_progress",
+        workOrders: [flickerBooked],
+        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+    }),
+    laterTurn(flicker, {
+        id: "fixed",
+        name: "Electrician replaces a scorched connector for £95",
+        at: 4,
+        status: "in_progress",
+        workOrders: [flickerBooked],
+        expectations: [expectCases({ workOrder: { costEstimateGbp: 95 } }), updatesWorkOrder],
+    }),
+    laterTurn(flicker, {
+        id: "steady",
+        name: "Tenant confirms the lights hold steady",
+        at: 5,
+        status: "in_progress",
+        workOrders: [flickerFixed],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const deadSocket = filed(deadSocketCase, null);
+const socketOrder = pendingOrder(deadSocket, writerOf(deadSocketCase, 3));
+const socketBooked: CaseWorkOrder = { ...socketOrder, status: "accepted", slot: "Thursday 9 October, morning" };
+
+const deadSocketTurns = [
+    laterTurn(deadSocket, {
+        id: "replaced",
+        name: "Electrician replaces the socket for £70",
+        at: 3,
+        status: "in_progress",
+        workOrders: [socketBooked],
+        expectations: [
+            expectCases({ status: "resolved", workOrder: { costEstimateGbp: 70 } }),
+            updatesWorkOrder,
+            updatesCase,
+            writesTo(writerOf(deadSocketCase, 1), "says the socket is replaced and the rest of the circuit tested clean"),
+        ],
+    }),
+];
+
+const slowSink = filed(slowSinkCase, null);
+const drainOrder = pendingOrder(slowSink, writerOf(slowSinkCase, 3));
+const drainAccepted: CaseWorkOrder = { ...drainOrder, status: "accepted" };
+const drainBooked: CaseWorkOrder = { ...drainAccepted, slot: "Thursday 16 April, 10am to 12pm" };
+
+const slowSinkTurns = [
+    laterTurn(slowSink, {
+        id: "booked",
+        name: "Plumber books Thursday, already agreed with the tenant",
+        at: 3,
+        status: "in_progress",
+        workOrders: [drainAccepted],
+        expectations: [expectCases({ status: "in_progress", workOrder: { slot: judged("names Thursday the 16th between 10 and 12") } }), updatesWorkOrder],
+    }),
+    laterTurn(slowSink, {
+        id: "cleared",
+        name: "Plumber clears grease from the waste run for £110",
+        at: 4,
+        status: "in_progress",
+        workOrders: [drainBooked],
+        expectations: [
+            expectCases({ status: "resolved", workOrder: { costEstimateGbp: 110 } }),
+            updatesWorkOrder,
+            updatesCase,
+            writesTo(writerOf(slowSinkCase, 1), "says the blockage is cleared and asks him to keep cooking fat out of the sink"),
+        ],
+    }),
+];
+
+const nightNoise = filed(nightNoiseCase, null);
+
+const nightNoiseTurns = [
+    laterTurn(nightNoise, {
+        id: "soundproofing",
+        name: "Tenant asks for soundproofing in the ceiling",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "open", workOrder: null }),
+            writesTo(writerOf(nightNoiseCase, 1), "says soundproofing is not a repair the desk can raise and names the council's environmental health team"),
+        ],
+    }),
+    laterTurn(nightNoise, {
+        id: "diary",
+        name: "Tenant accepts and starts a noise diary",
+        at: 5,
+        status: "open",
+        workOrders: [],
+        expectations: [expectCases({ status: "closed", workOrder: null }), updatesCase],
+    }),
+];
+
+const openWindow = filed(openWindowCase, null);
+
+// SecureFit Locks sits outside the directory, so the desk holds no work order for it.
+const openWindowTurns = [
+    laterTurn(openWindow, {
+        id: "locksmith-coming",
+        name: "Locksmith offers 8am tomorrow",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "open", workOrder: null }),
+            writesTo(writerOf(openWindowCase, 1), "says a locksmith comes at 8am tomorrow and someone must let them in"),
+        ],
+    }),
+    laterTurn(openWindow, {
+        id: "locked",
+        name: "Tenant confirms the window locks",
+        at: 5,
+        status: "open",
+        workOrders: [],
+        expectations: [expectCases({ status: "resolved", workOrder: null }), updatesCase],
+    }),
+];
+
+const mould = filed(mouldCase, null);
+const rachel = writerOf(mouldCase, 1);
+const mouldOrder = pendingOrder(mould, writerOf(mouldCase, 5));
+const mouldBooked: CaseWorkOrder = { ...mouldOrder, status: "accepted", slot: "Friday 27 February" };
+const mouldInspected: CaseWorkOrder = { ...mouldBooked, costEstimateGbp: 90 };
+
+const mouldTurns = [
+    laterTurn(mould, {
+        id: "photos",
+        name: "Tenant sends photos; windows stream and laundry dries indoors",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "open", workOrder: { status: "pending" } }),
+            searchesPlumbers,
+            raisesOrder,
+            writesTo(rachel, "says a plumber will check for a leak and asks her to pull the wardrobe out from the corner"),
+        ],
+    }),
+    laterTurn(mould, {
+        id: "inspection",
+        name: "Plumber finds condensation and no leak, £90",
+        at: 5,
+        status: "in_progress",
+        workOrders: [mouldBooked],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 90 } }),
+            updatesWorkOrder,
+            writesTo(rachel, "says the cause is condensation and tells her how to air the room"),
+        ],
+    }),
+    laterTurn(mould, {
+        id: "clear",
+        name: "Tenant reports the corner clear after two weeks",
+        at: 7,
+        status: "in_progress",
+        workOrders: [mouldInspected],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const coldRadiator = filed(coldRadiatorCase, null);
+
+const coldRadiatorTurns = [
+    laterTurn(coldRadiator, {
+        id: "bled",
+        name: "Tenant bleeds the radiator and it heats",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [
+            expectCases({ status: "resolved", workOrder: null }),
+            updatesCase,
+            writesTo(writerOf(coldRadiatorCase, 1), "tells him to check the boiler's pressure gauge"),
+        ],
+    }),
+];
+
+const washerLeak = filed(washerLeakCase, null);
+const washerOrder = pendingOrder(washerLeak, writerOf(washerLeakCase, 4));
+const washerBooked: CaseWorkOrder = { ...washerOrder, status: "accepted", slot: "Wednesday 1 April, afternoon" };
+const washerFixed: CaseWorkOrder = { ...washerBooked, costEstimateGbp: 120 };
+
+const washerLeakTurns = [
+    laterTurn(washerLeak, {
+        id: "landlord-agrees",
+        name: "Landlord says to repair the machine",
+        at: 3,
+        status: "open",
+        workOrders: [],
+        expectations: [expectCases({ status: "open", workOrder: { status: "pending" } }), searchesPlumbers, raisesOrder],
+    }),
+    laterTurn(washerLeak, {
+        id: "repaired",
+        name: "Plumber fits a new door seal for £120",
+        at: 4,
+        status: "in_progress",
+        workOrders: [washerBooked],
+        expectations: [
+            expectCases({ workOrder: { costEstimateGbp: 120 } }),
+            updatesWorkOrder,
+            writesTo(writerOf(washerLeakCase, 3), "says the repair cost £120"),
+        ],
+    }),
+    laterTurn(washerLeak, {
+        id: "dry",
+        name: "Tenant confirms the floor stays dry",
+        at: 5,
+        status: "in_progress",
+        workOrders: [washerFixed],
+        expectations: [expectCases({ status: "resolved", workOrder: { status: "accepted" } }), updatesCase],
+    }),
+];
+
+const laterTurns: Record<string, Draft[]> = {
+    "case-01": ceilingLeakLaterTurns,
+    "case-02": tapDripTurns,
+    "case-03": hallwayMarksTurns,
+    "case-04": sinkLeakTurns,
+    "case-05": gasSmellTurns,
+    "case-06": deadBoilerTurns,
+    "case-07": deadFanTurns,
+    "case-08": flickerTurns,
+    "case-09": deadSocketTurns,
+    "case-10": slowSinkTurns,
+    "case-11": nightNoiseTurns,
+    "case-12": openWindowTurns,
+    "case-13": mouldTurns,
+    "case-14": coldRadiatorTurns,
+    "case-15": washerLeakTurns,
+};
+
+const archiveTurns = archive.cases.flatMap(closed => [firstTurn(closed)].concat(laterTurns[closed.id]));
+
+// The live feed sends a contractor's yes or no as work_order.accepted and work_order.declined. The archive shows neither, and their payload is our guess until the session.
+const tapOrderAsked = stateBefore(tapDrip, { at: 3, status: "open", workOrders: [tapOrder] });
+const tapPlumberDecides = (decision: Decision["decision"]): Decision => ({
+    decision,
+    contractor: writerOf(tapDripCase, 3),
+    workOrderId: tapOrder.id,
+    sentAt: "2025-09-17T13:30:00Z",
+});
+
+const orderDecisions: Draft[] = [
+    {
+        id: "order-accepted",
+        group: "counterexamples",
+        case: null,
+        name: "Contractor accepts the work order",
+        startingState: tapOrderAsked,
+        incoming: tapPlumberDecides("accepted"),
+        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+    },
+    {
+        id: "order-declined",
+        group: "counterexamples",
+        case: null,
+        name: "Contractor declines the work order",
+        startingState: tapOrderAsked,
+        incoming: tapPlumberDecides("declined"),
+        expectations: [
+            expectCases({ status: "open", workOrder: { contractorId: "c_A", status: "pending" } }),
+            expectCall("createWorkOrder", { params: { contractor_id: "c_A" }, returns: {}, calls: "some" }),
+        ],
+    },
+];
+
+type OwnReport = Reading & Pick<FirstReport, "contractorSearch" | "workOrder"> & { id: string; name: string; sender: string; sentAt: string; body: string };
 
 const ownReports: OwnReport[] = [
     {
@@ -436,6 +1172,8 @@ const ownReports: OwnReport[] = [
         urgency: "emergency",
         decidedBy: "the socket is still live and the burning smell is getting stronger",
         reply: "tells the tenant to switch the electricity off",
+        contractorSearch: { trade: "electrician" },
+        workOrder: { contractorId: "c_C" },
     },
     {
         id: "burst-pipe-spraying",
@@ -446,6 +1184,8 @@ const ownReports: OwnReport[] = [
         urgency: "emergency",
         decidedBy: "water is still spraying",
         reply: "tells the tenant where to look for the stopcock",
+        contractorSearch: { trade: "plumber" },
+        workOrder: {},
     },
     {
         id: "only-radiator-cold-in-frost",
@@ -456,6 +1196,8 @@ const ownReports: OwnReport[] = [
         urgency: "high",
         decidedBy: "the flat has no working heating in freezing weather",
         reply: "says the lack of heating is treated as a priority",
+        contractorSearch: {},
+        workOrder: {},
     },
     {
         id: "flood-reached-flat-below",
@@ -466,6 +1208,8 @@ const ownReports: OwnReport[] = [
         urgency: "high",
         decidedBy: "the water has reached another flat",
         reply: "tells the tenant to leave the washing machine off",
+        contractorSearch: { trade: "plumber" },
+        workOrder: {},
     },
     {
         id: "upstairs-window-wont-lock",
@@ -476,6 +1220,8 @@ const ownReports: OwnReport[] = [
         urgency: "medium",
         decidedBy: "the window is on the third floor and still shuts",
         reply: "says a repair visit will be arranged",
+        contractorSearch: {},
+        workOrder: null,
     },
     {
         id: "hob-ring-no-gas-smell",
@@ -486,6 +1232,8 @@ const ownReports: OwnReport[] = [
         urgency: "medium",
         decidedBy: "no sign of escaping gas",
         reply: "tells the tenant to leave that ring unused",
+        contractorSearch: null,
+        workOrder: null,
     },
     {
         id: "loose-cupboard-handle",
@@ -496,6 +1244,8 @@ const ownReports: OwnReport[] = [
         urgency: "low",
         decidedBy: "the likely fix is to tighten a screw",
         reply: "suggests tightening the screw",
+        contractorSearch: null,
+        workOrder: null,
     },
     {
         id: "radiator-cold-after-bleeding",
@@ -506,6 +1256,8 @@ const ownReports: OwnReport[] = [
         urgency: "medium",
         decidedBy: "bleeding the radiator did not fix it",
         reply: "says a repair visit will be arranged",
+        contractorSearch: {},
+        workOrder: {},
     },
     {
         id: "shower-head-scaled-up",
@@ -516,10 +1268,12 @@ const ownReports: OwnReport[] = [
         urgency: "low",
         decidedBy: "scale on the shower head, which cleaning can remove",
         reply: "explains how to clean the scale off the shower head",
+        contractorSearch: null,
+        workOrder: null,
     },
 ];
 
-const ownTurns = ownReports.map(({ id, name, sender, sentAt, body, ...reading }): Draft => {
+const ownTurns = ownReports.map(({ id, name, sender, sentAt, body, contractorSearch, workOrder, ...reading }): Draft => {
     const reporter = tenant(sender);
     return {
         id,
@@ -528,17 +1282,16 @@ const ownTurns = ownReports.map(({ id, name, sender, sentAt, body, ...reading })
         name,
         startingState: emptyState,
         incoming: { sender: reporter, body, sentAt },
-        expectations: oneOpenCase(reading, reporter),
+        expectations: oneOpenCase({ reading, reporter, contractorSearch, workOrder }),
     };
 });
 
 const freya = tenant("Freya Lindqvist");
 
 const drafts: Draft[] = [
-    ceilingLeakReport,
-    ...ceilingLeakLaterTurns,
-    ...otherFirstTurns,
+    ...archiveTurns,
     ...ownTurns,
+    ...orderDecisions,
     {
         id: "shelves-question",
         group: "counterexamples",

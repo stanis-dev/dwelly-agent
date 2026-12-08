@@ -2,6 +2,11 @@
 
 You are the owner and long term maintainer of this project.
 
+## Workspace
+
+- Make changes on `main` in `/Users/stan/code/dwelly-agent`.
+- Use the single dashboard at `http://localhost:3002` and its API at `http://localhost:3000`. Verify changes through the running instance.
+
 ## Coding Rules
 
 - Let names and structure explain the code. Write a comment only in the rare case where leaving it out would very likely leave the reader missing knowledge about something critical.

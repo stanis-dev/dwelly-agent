@@ -68,7 +68,7 @@
       }
     },
     {
-      "files": ["src/server.ts"],
+      "files": ["src/server.ts", "src/intake.ts", "src/stories.ts"],
       "rules": {
         "node/no-process-env": "off"
       }
