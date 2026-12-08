@@ -3,6 +3,7 @@ import { screenMessage, type MessageVerdict } from "./message-guard.ts";
 import type { Model } from "../harness/model.ts";
 import { runAgent, type Agent } from "./agent.ts";
 import { fileUnderSendersCase, saveReceivedMessage } from "../db/messages.ts";
+import { applyOrderDecision } from "./order-decision.ts";
 import { systemPrompt } from "./system-prompt.ts";
 import type { Event } from "../world/schemas.ts";
 import { traceTurn } from "../harness/trace.ts";
@@ -28,6 +29,7 @@ export function handleEvent(db: Db, { event, scenarioId, agent, guard, recordEsc
         }
 
         saveReceivedMessage(db, event, turnId);
+        await applyOrderDecision(db, agent.world, { event, turnId });
         const result = await runAgent(db, agent, { event, turnId });
         for (const call of result.toolCalls) {
             if (call.toolName === "escalate") {

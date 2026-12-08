@@ -4,18 +4,22 @@ import {
     ActorMessageAccepted,
     Case,
     CaseCreate,
+    CasePatch,
     ContractorsResponse,
     EventsResponse,
     type Event,
     WorkOrder,
     WorkOrderCreate,
+    WorkOrderUpdate,
     WorldRefusal,
 } from "./schemas.ts";
 
 export type World = {
     createCase(body: CaseCreate): Promise<Case>;
+    updateCase(id: string, body: CasePatch): Promise<Case>;
     listContractors(): Promise<ContractorsResponse>;
     createWorkOrder(body: WorkOrderCreate): Promise<WorkOrder>;
+    updateWorkOrder(id: string, body: WorkOrderUpdate): Promise<WorkOrder>;
     messageActor(actorId: string, message: ActorMessage): Promise<z.infer<typeof ActorMessageAccepted>>;
 };
 
@@ -59,18 +63,13 @@ export function httpWorld({ baseUrl, token, fetch }: { baseUrl: string; token: s
                 query.set("after", String(after));
             }
             const page = EventsResponse.parse(await send("GET", `/events?${query}`, null));
-            const event = page.events.at(0) ?? null;
-            if (page.events.length > 1 || (event && ((after !== null && event.cursor <= after) || page.next_cursor < event.cursor))) {
-                throw new Error("World returned events outside the requested cursor or limit.");
-            }
-            if (!event && after !== null && page.next_cursor !== after) {
-                throw new Error("Empty poll changed the cursor.");
-            }
-            return { event, nextCursor: page.next_cursor };
+            return { event: page.events.at(0) ?? null, nextCursor: page.next_cursor };
         },
         createCase: async body => Case.parse(await send("POST", "/cases", CaseCreate.parse(body))),
+        updateCase: async (id, body) => Case.parse(await send("PATCH", `/cases/${encodeURIComponent(id)}`, CasePatch.parse(body))),
         listContractors: async () => ContractorsResponse.parse(await send("GET", "/contractors", null)),
         createWorkOrder: async body => WorkOrder.parse(await send("POST", "/work-orders", WorkOrderCreate.parse(body))),
+        updateWorkOrder: async (id, body) => WorkOrder.parse(await send("PATCH", `/work-orders/${encodeURIComponent(id)}`, WorkOrderUpdate.parse(body))),
         messageActor: async (actorId, message) =>
             ActorMessageAccepted.parse(await send("POST", `/actors/${encodeURIComponent(actorId)}/messages`, ActorMessage.parse(message))),
     };

@@ -5,23 +5,17 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { openDb } from "../src/db/client.ts";
-import { turns, worldEvents } from "../src/db/schema.ts";
+import { worldEvents } from "../src/db/schema.ts";
 import { readState } from "../src/db/state.ts";
-import { copyStoryTurns } from "../src/stories.ts";
 import { pollOnce } from "../src/world/intake.ts";
-import { startStoryWorld } from "../src/world/story-world.ts";
-import { leakReport, turnWith } from "./events.ts";
+import { storyWorld } from "../src/world/story-world.ts";
+import { leakReport } from "./events.ts";
 import { cleanVerdict, scriptedModel } from "./scripted-model.ts";
 
-it("feeds generated envelopes and local actions through intake and copies only new traces to the viewer", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dwelly-stories-"));
-    const viewerPath = join(dir, "viewer.db");
-    const viewer = openDb(viewerPath);
-    const previous = turnWith();
-    viewer.insert(turns).values(previous).run();
+it("feeds generated envelopes and local actions through intake", async () => {
     const db = openDb(":memory:");
     try {
-        await using session = await startStoryWorld({
+        const world = storyWorld({
             actors: { ada: { name: "Ada" }, c_A: { name: "FlowFix", role: "contractor" } },
             events: [
                 { from: "ada", body: "There's water above the sink." },
@@ -35,7 +29,7 @@ it("feeds generated envelopes and local actions through intake and copies only n
             [clean, { tool: "createCase", input: leakReport }, { text: "Filed." }, clean, { text: "Read." }, clean, { text: "Read." }],
             0
         );
-        const intake = { world: session.world, model, guard: model };
+        const intake = { world, model, guard: model };
         expect(await pollOnce(db, intake)).toMatchObject({ status: "handled", nextCursor: 1 });
         expect(await pollOnce(db, intake)).toMatchObject({ status: "handled", nextCursor: 2 });
         expect(await pollOnce(db, intake)).toMatchObject({ status: "handled", nextCursor: 3 });
@@ -51,14 +45,8 @@ it("feeds generated envelopes and local actions through intake and copies only n
         expect(receipts[2].event?.payload).toEqual({ reason: { text: "No appointments" } });
         expect(receipts[3].event?.payload).toEqual({ nested: [1, 2] });
         expect(readState(db).cases).toMatchObject([{ messages: [{ actorId: "ada" }, { actorId: "ada", body: "The ceiling is dry now." }] }]);
-        copyStoryTurns(db, viewerPath);
-        expect(viewer.select().from(turns).all()).toEqual([previous, ...db.select().from(turns).all()]);
-        expect(readState(viewer).cases).toEqual([]);
-        expect(viewer.select().from(worldEvents).all()).toEqual([]);
     } finally {
         db.$client.close();
-        viewer.$client.close();
-        rmSync(dir, { recursive: true, force: true });
     }
 });
 

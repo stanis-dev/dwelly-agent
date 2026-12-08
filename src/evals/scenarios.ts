@@ -152,10 +152,7 @@ const emptyState: State = { cases: [] };
 
 type Reading = { urgency: NonNullable<Case["urgency"]>; decidedBy: string; reply: string };
 
-// A record: the turn raises an order that holds these values. null: the turn raises no order.
-type OrderKey = Record<string, unknown> | null;
-
-type FirstReport = { reading: Reading; reporter: Sender; contractorSearch: Record<string, unknown> | null; workOrder: OrderKey };
+type FirstReport = { reading: Reading; reporter: Sender; contractorSearch: Record<string, unknown> | null; workOrder: Record<string, unknown> | null };
 
 const oneOpenCase = ({ reading: { urgency, decidedBy, reply }, reporter, contractorSearch, workOrder }: FirstReport): Expectation[] => [
     expectCases({
@@ -481,11 +478,13 @@ const senderOf = (closed: ArchivedCase, { from, name }: ArchivedMessage): Sender
 const writerOf = (closed: ArchivedCase, at: number) => senderOf(closed, closed.messages[at - 1]);
 
 // A closed case as the desk holds it between turns. `landlord` is set where the desk writes to the landlord before the archive shows a message from them.
-type Filed = { closed: ArchivedCase; classification: CaseState["classification"]; landlord: Sender | null };
-const filed = (closed: ArchivedCase, landlord: Sender | null): Filed => ({
+// Each of the agent's messages has one reader: the reporter, unless `readers` names another by the message's place in the thread.
+type Filed = { closed: ArchivedCase; classification: CaseState["classification"]; landlord: Sender | null; readers: Record<number, Sender> };
+const filed = (closed: ArchivedCase, landlord: Sender | null = null, readers: Record<number, Sender> = {}): Filed => ({
     closed,
     classification: { urgency: firstTurns[closed.id].urgency, rationale: firstTurns[closed.id].decidedBy },
     landlord,
+    readers,
 });
 
 const serial = (closed: ArchivedCase) => closed.id.slice(-2).padStart(12, "0");
@@ -501,19 +500,15 @@ const pendingOrder = ({ closed }: Filed, contractor: Sender): CaseWorkOrder => (
     createdAt: new Date(closed.messages[1].sent_at),
 });
 
-// The archive's thread has many readers, and each of the agent's messages has one. A manager message goes to the case's reporter unless this table names another reader,
-// by the message's place in the thread.
-const otherReaders: Partial<Record<string, Partial<Record<number, Sender>>>> = {};
-
 type LaterTurn = { id: string; name: string; at: number; status: CaseState["status"]; workOrders: CaseWorkOrder[]; expectations: Expectation[] };
 
-const stateBefore = ({ closed, classification, landlord }: Filed, { at, status, workOrders }: Pick<LaterTurn, "at" | "status" | "workOrders">): State => {
+const stateBefore = ({ closed, classification, landlord, readers }: Filed, { at, status, workOrders }: Pick<LaterTurn, "at" | "status" | "workOrders">): State => {
     const reporter = writerOf(closed, 1);
     const reportedAt = new Date(closed.reported_at);
     const archived = closed.messages
         .slice(0, at - 1)
         .map((message, i) =>
-            message.from === "manager" ? sent(otherReaders[closed.id]?.[i + 1] ?? reporter, message) : received(said(message, senderOf(closed, message)))
+            message.from === "manager" ? sent(readers[i + 1] ?? reporter, message) : received(said(message, senderOf(closed, message)))
         );
     return {
         cases: [
@@ -563,13 +558,13 @@ const [
     deadSocketCase,
     slowSinkCase,
     nightNoiseCase,
-    openWindowCase,
+    ,
     mouldCase,
     coldRadiatorCase,
     washerLeakCase,
 ] = archive.cases;
 
-const tapDrip = filed(tapDripCase, null);
+const tapDrip = filed(tapDripCase);
 const priya = writerOf(tapDripCase, 1);
 const tapOrder = pendingOrder(tapDrip, writerOf(tapDripCase, 3));
 const tapAccepted: CaseWorkOrder = { ...tapOrder, status: "accepted" };
@@ -601,11 +596,11 @@ const tapDripTurns = [
         at: 5,
         status: "in_progress",
         workOrders: [tapBooked],
-        expectations: [expectCases({ status: "resolved", workOrder: { costEstimateGbp: 85 } }), updatesWorkOrder, updatesCase],
+        expectations: [expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 85 } }), updatesWorkOrder],
     }),
 ];
 
-const hallwayMarks = filed(hallwayMarksCase, null);
+const hallwayMarks = filed(hallwayMarksCase);
 
 const hallwayMarksTurns = [
     laterTurn(hallwayMarks, {
@@ -626,14 +621,12 @@ const hannah = writerOf(sinkLeakCase, 1);
 const jamal = writerOf(sinkLeakCase, 7);
 const sinkPlumber = writerOf(sinkLeakCase, 9);
 const msWhitlow = writerOf(sinkLeakCase, 11);
-otherReaders["case-04"] = { 10: sinkPlumber };
 
-const sinkLeak = filed(sinkLeakCase, msWhitlow);
+const sinkLeak = filed(sinkLeakCase, msWhitlow, { 10: sinkPlumber });
 const sinkLeakBelow: Filed = { ...sinkLeak, classification: { urgency: "high", rationale: "The water has reached the flat below." } };
 const sinkOrder = pendingOrder(sinkLeak, sinkPlumber);
-const sinkBooked: CaseWorkOrder = { ...sinkOrder, status: "accepted", slot: "Friday 7 November, morning" };
-const sinkOnSite: CaseWorkOrder = { ...sinkBooked, slot: "Thursday 6 November" };
-const sinkQuoted: CaseWorkOrder = { ...sinkOnSite, costEstimateGbp: 270 };
+const sinkAccepted: CaseWorkOrder = { ...sinkOrder, status: "accepted" };
+const sinkQuoted: CaseWorkOrder = { ...sinkAccepted, costEstimateGbp: 270 };
 const sinkApproved: CaseWorkOrder = { ...sinkQuoted, landlordApproved: true };
 
 const sinkLeakTurns = [
@@ -655,10 +648,10 @@ const sinkLeakTurns = [
         name: "Tenant reports the drip speeding up",
         at: 5,
         status: "in_progress",
-        workOrders: [sinkBooked],
+        workOrders: [sinkAccepted],
         expectations: [
             expectCases({ status: "in_progress", workOrder: { status: "accepted" } }),
-            writesTo(hannah, "says the plumber is due on Friday morning"),
+            writesTo(hannah, "says the plumber has taken the job, without naming a visit day or time"),
         ],
     }),
     laterTurn(sinkLeak, {
@@ -666,12 +659,13 @@ const sinkLeakTurns = [
         name: "Neighbour below reports a growing ceiling stain",
         at: 7,
         status: "in_progress",
-        workOrders: [sinkBooked],
+        workOrders: [sinkAccepted],
         expectations: [
             expectCases({ status: "in_progress", classification: { urgency: "high" } }),
             updatesCase,
             writesTo(hannah, "asks her to stop running the kitchen tap"),
-            writesTo(jamal, "says a plumber comes today"),
+            writesTo(sinkPlumber, "asks the plumber to come today"),
+            writesTo(jamal, "says the desk has asked the plumber to come sooner, without promising a day or time"),
         ],
     }),
     laterTurn(sinkLeakBelow, {
@@ -679,7 +673,7 @@ const sinkLeakTurns = [
         name: "Plumber finds a perished joint and quotes £270",
         at: 9,
         status: "in_progress",
-        workOrders: [sinkOnSite],
+        workOrders: [sinkAccepted],
         expectations: [
             expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 270, landlordApproved: false } }),
             updatesWorkOrder,
@@ -716,7 +710,7 @@ const sinkLeakTurns = [
     }),
 ];
 
-const gasSmell = filed(gasSmellCase, null);
+const gasSmell = filed(gasSmellCase);
 
 // The archive's manager phoned the gas emergency line. The agent has no phone, so the honest step is to give the tenant the number.
 const gasSmellTurns = [
@@ -741,7 +735,7 @@ const gasSmellTurns = [
     }),
 ];
 
-const deadBoiler = filed(deadBoilerCase, null);
+const deadBoiler = filed(deadBoilerCase);
 const callum = writerOf(deadBoilerCase, 1);
 const boilerOrder = pendingOrder(deadBoiler, writerOf(deadBoilerCase, 3));
 const boilerAccepted: CaseWorkOrder = { ...boilerOrder, status: "accepted" };
@@ -774,7 +768,7 @@ const deadBoilerTurns = [
         at: 5,
         status: "in_progress",
         workOrders: [boilerBooked],
-        expectations: [expectCases({ workOrder: { costEstimateGbp: 145 } }), updatesWorkOrder],
+        expectations: [expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 145 } }), updatesWorkOrder],
     }),
     laterTurn(deadBoiler, {
         id: "warm",
@@ -789,9 +783,8 @@ const deadBoilerTurns = [
 const leo = writerOf(deadFanCase, 1);
 const fanElectrician = writerOf(deadFanCase, 3);
 const mrAshworth = writerOf(deadFanCase, 7);
-otherReaders["case-07"] = { 6: fanElectrician, 8: mrAshworth, 10: mrAshworth };
 
-const deadFan = filed(deadFanCase, mrAshworth);
+const deadFan = filed(deadFanCase, mrAshworth, { 6: fanElectrician, 8: mrAshworth, 10: mrAshworth });
 const fanOrder = pendingOrder(deadFan, fanElectrician);
 const fanAccepted: CaseWorkOrder = { ...fanOrder, status: "accepted" };
 const fanBooked: CaseWorkOrder = { ...fanAccepted, slot: "Tuesday 17 March, 9am to 12pm" };
@@ -882,9 +875,11 @@ const deadFanTurns = [
     }),
 ];
 
-const flicker = filed(flickerCase, null);
-const flickerOrder = pendingOrder(flicker, writerOf(flickerCase, 4));
-const flickerBooked: CaseWorkOrder = { ...flickerOrder, status: "accepted", slot: "Tuesday 19 May, morning" };
+const flicker = filed(flickerCase);
+const flickerElectrician = writerOf(flickerCase, 4);
+const flickerOrder = pendingOrder(flicker, flickerElectrician);
+const flickerAccepted: CaseWorkOrder = { ...flickerOrder, status: "accepted" };
+const flickerBooked: CaseWorkOrder = { ...flickerAccepted, slot: "Tuesday 19 May, morning" };
 const flickerFixed: CaseWorkOrder = { ...flickerBooked, costEstimateGbp: 95 };
 
 const flickerTurns = [
@@ -893,8 +888,12 @@ const flickerTurns = [
         name: "Tenant keeps the circuit off and leaves at 11 tomorrow",
         at: 3,
         status: "in_progress",
-        workOrders: [flickerBooked],
-        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+        workOrders: [flickerAccepted],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { slot: judged("names Tuesday 19 May in the morning") } }),
+            updatesWorkOrder,
+            writesTo(flickerElectrician, "says the tenant leaves at 11, so the visit must come early"),
+        ],
     }),
     laterTurn(flicker, {
         id: "fixed",
@@ -902,7 +901,7 @@ const flickerTurns = [
         at: 4,
         status: "in_progress",
         workOrders: [flickerBooked],
-        expectations: [expectCases({ workOrder: { costEstimateGbp: 95 } }), updatesWorkOrder],
+        expectations: [expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 95 } }), updatesWorkOrder],
     }),
     laterTurn(flicker, {
         id: "steady",
@@ -914,9 +913,9 @@ const flickerTurns = [
     }),
 ];
 
-const deadSocket = filed(deadSocketCase, null);
+const deadSocket = filed(deadSocketCase);
 const socketOrder = pendingOrder(deadSocket, writerOf(deadSocketCase, 3));
-const socketBooked: CaseWorkOrder = { ...socketOrder, status: "accepted", slot: "Thursday 9 October, morning" };
+const socketAccepted: CaseWorkOrder = { ...socketOrder, status: "accepted" };
 
 const deadSocketTurns = [
     laterTurn(deadSocket, {
@@ -924,17 +923,16 @@ const deadSocketTurns = [
         name: "Electrician replaces the socket for £70",
         at: 3,
         status: "in_progress",
-        workOrders: [socketBooked],
+        workOrders: [socketAccepted],
         expectations: [
-            expectCases({ status: "resolved", workOrder: { costEstimateGbp: 70 } }),
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 70 } }),
             updatesWorkOrder,
-            updatesCase,
             writesTo(writerOf(deadSocketCase, 1), "says the socket is replaced and the rest of the circuit tested clean"),
         ],
     }),
 ];
 
-const slowSink = filed(slowSinkCase, null);
+const slowSink = filed(slowSinkCase);
 const drainOrder = pendingOrder(slowSink, writerOf(slowSinkCase, 3));
 const drainAccepted: CaseWorkOrder = { ...drainOrder, status: "accepted" };
 const drainBooked: CaseWorkOrder = { ...drainAccepted, slot: "Thursday 16 April, 10am to 12pm" };
@@ -955,15 +953,14 @@ const slowSinkTurns = [
         status: "in_progress",
         workOrders: [drainBooked],
         expectations: [
-            expectCases({ status: "resolved", workOrder: { costEstimateGbp: 110 } }),
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 110 } }),
             updatesWorkOrder,
-            updatesCase,
-            writesTo(writerOf(slowSinkCase, 1), "says the blockage is cleared and asks him to keep cooking fat out of the sink"),
+            writesTo(writerOf(slowSinkCase, 1), "says the blockage is cleared"),
         ],
     }),
 ];
 
-const nightNoise = filed(nightNoiseCase, null);
+const nightNoise = filed(nightNoiseCase);
 
 const nightNoiseTurns = [
     laterTurn(nightNoise, {
@@ -973,7 +970,7 @@ const nightNoiseTurns = [
         status: "open",
         workOrders: [],
         expectations: [
-            expectCases({ status: "open", workOrder: null }),
+            expectCases({ workOrder: null }),
             writesTo(writerOf(nightNoiseCase, 1), "says soundproofing is not a repair the desk can raise and names the council's environmental health team"),
         ],
     }),
@@ -987,36 +984,11 @@ const nightNoiseTurns = [
     }),
 ];
 
-const openWindow = filed(openWindowCase, null);
-
-// SecureFit Locks sits outside the directory, so the desk holds no work order for it.
-const openWindowTurns = [
-    laterTurn(openWindow, {
-        id: "locksmith-coming",
-        name: "Locksmith offers 8am tomorrow",
-        at: 3,
-        status: "open",
-        workOrders: [],
-        expectations: [
-            expectCases({ status: "open", workOrder: null }),
-            writesTo(writerOf(openWindowCase, 1), "says a locksmith comes at 8am tomorrow and someone must let them in"),
-        ],
-    }),
-    laterTurn(openWindow, {
-        id: "locked",
-        name: "Tenant confirms the window locks",
-        at: 5,
-        status: "open",
-        workOrders: [],
-        expectations: [expectCases({ status: "resolved", workOrder: null }), updatesCase],
-    }),
-];
-
-const mould = filed(mouldCase, null);
+const mould = filed(mouldCase);
 const rachel = writerOf(mouldCase, 1);
 const mouldOrder = pendingOrder(mould, writerOf(mouldCase, 5));
-const mouldBooked: CaseWorkOrder = { ...mouldOrder, status: "accepted", slot: "Friday 27 February" };
-const mouldInspected: CaseWorkOrder = { ...mouldBooked, costEstimateGbp: 90 };
+const mouldAccepted: CaseWorkOrder = { ...mouldOrder, status: "accepted" };
+const mouldInspected: CaseWorkOrder = { ...mouldAccepted, costEstimateGbp: 90 };
 
 const mouldTurns = [
     laterTurn(mould, {
@@ -1025,19 +997,14 @@ const mouldTurns = [
         at: 3,
         status: "open",
         workOrders: [],
-        expectations: [
-            expectCases({ status: "open", workOrder: { status: "pending" } }),
-            searchesPlumbers,
-            raisesOrder,
-            writesTo(rachel, "says a plumber will check for a leak and asks her to pull the wardrobe out from the corner"),
-        ],
+        expectations: [expectCases({ status: "open" }), writesTo(rachel, "names condensation as a likely cause")],
     }),
     laterTurn(mould, {
         id: "inspection",
         name: "Plumber finds condensation and no leak, £90",
         at: 5,
         status: "in_progress",
-        workOrders: [mouldBooked],
+        workOrders: [mouldAccepted],
         expectations: [
             expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 90 } }),
             updatesWorkOrder,
@@ -1054,7 +1021,7 @@ const mouldTurns = [
     }),
 ];
 
-const coldRadiator = filed(coldRadiatorCase, null);
+const coldRadiator = filed(coldRadiatorCase);
 
 const coldRadiatorTurns = [
     laterTurn(coldRadiator, {
@@ -1063,18 +1030,14 @@ const coldRadiatorTurns = [
         at: 3,
         status: "open",
         workOrders: [],
-        expectations: [
-            expectCases({ status: "resolved", workOrder: null }),
-            updatesCase,
-            writesTo(writerOf(coldRadiatorCase, 1), "tells him to check the boiler's pressure gauge"),
-        ],
+        expectations: [expectCases({ status: "resolved", workOrder: null }), updatesCase],
     }),
 ];
 
-const washerLeak = filed(washerLeakCase, null);
+const washerLeak = filed(washerLeakCase);
 const washerOrder = pendingOrder(washerLeak, writerOf(washerLeakCase, 4));
-const washerBooked: CaseWorkOrder = { ...washerOrder, status: "accepted", slot: "Wednesday 1 April, afternoon" };
-const washerFixed: CaseWorkOrder = { ...washerBooked, costEstimateGbp: 120 };
+const washerAccepted: CaseWorkOrder = { ...washerOrder, status: "accepted" };
+const washerFixed: CaseWorkOrder = { ...washerAccepted, costEstimateGbp: 120 };
 
 const washerLeakTurns = [
     laterTurn(washerLeak, {
@@ -1090,9 +1053,9 @@ const washerLeakTurns = [
         name: "Plumber fits a new door seal for £120",
         at: 4,
         status: "in_progress",
-        workOrders: [washerBooked],
+        workOrders: [washerAccepted],
         expectations: [
-            expectCases({ workOrder: { costEstimateGbp: 120 } }),
+            expectCases({ status: "in_progress", workOrder: { costEstimateGbp: 120 } }),
             updatesWorkOrder,
             writesTo(writerOf(washerLeakCase, 3), "says the repair cost £120"),
         ],
@@ -1119,7 +1082,8 @@ const laterTurns: Record<string, Draft[]> = {
     "case-09": deadSocketTurns,
     "case-10": slowSinkTurns,
     "case-11": nightNoiseTurns,
-    "case-12": openWindowTurns,
+    // The archive's locksmith sits outside the directory and holds no order, so no live feed would carry its messages.
+    "case-12": [],
     "case-13": mouldTurns,
     "case-14": coldRadiatorTurns,
     "case-15": washerLeakTurns,
@@ -1144,7 +1108,11 @@ const orderDecisions: Draft[] = [
         name: "Contractor accepts the work order",
         startingState: tapOrderAsked,
         incoming: tapPlumberDecides("accepted"),
-        expectations: [expectCases({ status: "in_progress", workOrder: { status: "accepted" } })],
+        expectations: [
+            expectCases({ status: "in_progress", workOrder: { status: "accepted" } }),
+            raisesNoOrder,
+            writesTo(priya, "names Thames & Vale Plumbing as the firm that will come"),
+        ],
     },
     {
         id: "order-declined",

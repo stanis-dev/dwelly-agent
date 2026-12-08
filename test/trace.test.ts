@@ -25,7 +25,7 @@ test("an event with one tool call leaves a turn with guard, model, tool, model s
     const turnId = await handleEvent(db, {
         event,
         scenarioId: null,
-        agent: { model: model, world: evalWorld(fakeWorldApi) },
+        agent: { model: model, world: evalWorld(fakeWorldApi()) },
         guard: guardSays(cleanVerdict, 0),
     });
 

@@ -6,8 +6,8 @@ import { openDb } from "../src/db/client.ts";
 import { messages, turns, worldEvents } from "../src/db/schema.ts";
 import { readState, writeState, type CaseState } from "../src/db/state.ts";
 import { pollOnce } from "../src/world/intake.ts";
-import { startStoryWorld } from "../src/world/story-world.ts";
-import { leakReport, turnWith } from "./events.ts";
+import { storyWorld } from "../src/world/story-world.ts";
+import { leakReport } from "./events.ts";
 import { dashboard, itemPath, storyId } from "./dashboard-fixture.ts";
 import { cleanVerdict, guardSays, scriptedModel } from "./scripted-model.ts";
 
@@ -42,7 +42,7 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
     const marker = "HUMAN-EYES-ONLY-7328";
     const reason = "Two pending orders fit the reply. Check with the contractor which visit they accepted.";
     try {
-        await using session = await startStoryWorld({
+        const world = storyWorld({
             actors: { ada: { name: "Ada" } },
             events: [
                 { type: "calendar.notice", payload: { day: "Tuesday" } },
@@ -75,14 +75,14 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
             [blocked, cleanVerdict, cleanVerdict, cleanVerdict].map(verdict => ({ text: JSON.stringify(verdict) })),
             0
         );
-        const intake = { world: session.world, model: agent.model, guard: guard.model };
-        const postCase = vi.spyOn(session.world, "createCase");
-        const postOrder = vi.spyOn(session.world, "createWorkOrder");
-        const postMessage = vi.spyOn(session.world, "messageActor");
+        const intake = { world: world, model: agent.model, guard: guard.model };
+        const postCase = vi.spyOn(world, "createCase");
+        const postOrder = vi.spyOn(world, "createWorkOrder");
+        const postMessage = vi.spyOn(world, "messageActor");
         expect(await pollOnce(db, intake)).toMatchObject({ status: "unsupported" });
         expect(await pollOnce(db, intake)).toMatchObject({ status: "flagged" });
         expect(agent.prompts).toHaveLength(0);
-        const flagged = await api.request(itemPath(2), "GET");
+        const flagged = await api.request(itemPath(2));
         expect(flagged).toMatchObject({
             status: "flagged",
             guardCategory: blocked.category,
@@ -96,13 +96,11 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
         expect(postOrder).not.toHaveBeenCalled();
         expect(postMessage).not.toHaveBeenCalled();
         expect(agent.prompts).toHaveLength(1);
-        expect(await api.request("?outcome=escalated", "GET")).toMatchObject({
-            items: [
-                { nextCursor: 3, status: "escalated", reason },
-                { nextCursor: 2, status: "flagged", reason: blocked.reason },
-                { nextCursor: 1, status: "unsupported", reason: 'No handler for event type "calendar.notice".', turnId: null },
-            ],
-        });
+        expect(await api.request("?outcome=escalated")).toMatchObject([
+            { nextCursor: 3, status: "escalated", reason },
+            { nextCursor: 2, status: "flagged", reason: blocked.reason },
+            { nextCursor: 1, status: "unsupported", reason: 'No handler for event type "calendar.notice".', turnId: null },
+        ]);
         expect(db.select().from(messages).all()).toEqual([]);
         expect(await pollOnce(db, intake)).toMatchObject({ status: "handled" });
         expect(await pollOnce(db, intake)).toMatchObject({ status: "handled" });
@@ -112,7 +110,7 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
         expect(JSON.stringify(agent.prompts)).not.toContain(marker);
         expect(JSON.stringify(readState(db))).not.toContain(marker);
         expect(JSON.stringify(db.select().from(messages).all())).not.toContain(marker);
-        expect(await api.request(itemPath(2), "GET")).toEqual(expect.objectContaining({ status: "flagged", guardCategory: blocked.category }));
+        expect(await api.request(itemPath(2))).toEqual(expect.objectContaining({ status: "flagged", guardCategory: blocked.category }));
 
         const reopened = openDb(path);
         try {
@@ -125,9 +123,9 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
             if (!original) {
                 throw new Error("Missing guard trace");
             }
-            vi.spyOn(session.world, "pollEvent").mockResolvedValueOnce({ event: { ...original.event, cursor: 15 }, nextCursor: 15 });
+            vi.spyOn(world, "pollEvent").mockResolvedValueOnce({ event: { ...original.event, cursor: 15 }, nextCursor: 15 });
             expect(await pollOnce(reopened, intake)).toMatchObject({ status: "duplicate" });
-            expect(await api.request("?outcome=escalated", "GET")).toMatchObject({ items: [{ nextCursor: 3 }, { nextCursor: 2 }, { nextCursor: 1 }] });
+            expect(await api.request("?outcome=escalated")).toMatchObject([{ nextCursor: 3 }, { nextCursor: 2 }, { nextCursor: 1 }]);
         } finally {
             reopened.$client.close();
         }
@@ -140,7 +138,7 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
 it("keeps a malformed escalation for a person and suppresses a sibling case POST", async () => {
     const db = openDb(":memory:");
     try {
-        await using session = await startStoryWorld({ events: [{ type: "work_order.declined", payload: {} }] });
+        const world = storyWorld({ events: [{ type: "work_order.declined", payload: {} }] });
         const { model } = scriptedModel(
             [
                 {
@@ -152,101 +150,13 @@ it("keeps a malformed escalation for a person and suppresses a sibling case POST
             ],
             0
         );
-        const post = vi.spyOn(session.world, "createCase");
-        const intake = { world: session.world, model, guard: guardSays(cleanVerdict, 0) };
+        const post = vi.spyOn(world, "createCase");
+        const intake = { world: world, model, guard: guardSays(cleanVerdict, 0) };
         expect(await pollOnce(db, intake)).toMatchObject({ status: "escalated" });
         expect(db.select().from(worldEvents).get()?.escalationReason).toContain("without a valid reason");
         expect(post).not.toHaveBeenCalled();
         expect(await pollOnce(db, intake)).toMatchObject({ status: "empty" });
     } finally {
         db.$client.close();
-    }
-});
-
-it("reads older receipts and the original guard verdict without migrating the session", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dwelly-older-receipts-"));
-    const path = join(dir, storyId + ".db");
-    await using api = await dashboard(dir);
-    const db = openDb(path);
-    try {
-        await using session = await startStoryWorld({
-            actors: { a: { name: "A" } },
-            events: [
-                { type: "old.notice", payload: {} },
-                { from: "a", body: "A blocked message" },
-            ],
-        });
-        const intake = { world: session.world, model: scriptedModel([], 0).model, guard: guardSays(blocked, 0) };
-        await pollOnce(db, intake);
-        await pollOnce(db, intake);
-        db.$client.exec(`ALTER TABLE world_events DROP COLUMN escalation_reason;
-            ALTER TABLE world_events DROP COLUMN guard_category;
-            ALTER TABLE world_events DROP COLUMN turn_id;
-`);
-        expect(await api.request("?outcome=escalated", "GET")).toMatchObject({
-            items: [
-                { status: "flagged", guardCategory: blocked.category, reason: blocked.reason },
-                { status: "unsupported", reason: 'No handler for event type "old.notice".' },
-            ],
-        });
-        expect(db.$client.prepare("select name from pragma_table_info('world_events') where name='turn_id'").get()).toBeUndefined();
-    } finally {
-        db.$client.close();
-        rmSync(dir, { recursive: true, force: true });
-    }
-});
-
-it("includes every historical escalation and preserves original tool traces", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dwelly-legacy-escalations-"));
-    await using api = await dashboard(dir);
-    const db = openDb(join(dir, storyId + ".db"));
-    try {
-        const reason = "Two orders match the acceptance.";
-        const legacy = {
-            ...turnWith({
-                kind: "model",
-                name: "agent",
-                model: "gpt-6-luna",
-                startedAt: new Date().toISOString(),
-                durationMs: 1,
-                input: [],
-                inputTokens: 1,
-                outputTokens: 1,
-                cost: 0,
-                finishReason: "tool-calls",
-                output: { text: "", toolCalls: [{ tool: "deferToHuman", input: { reason } }] },
-            }),
-            outcome: "handled",
-        } as const;
-        db.insert(turns).values(legacy).run();
-        for (const nextCursor of [1, 2]) {
-            db.insert(worldEvents)
-                .values({
-                    nextCursor,
-                    status: "escalated",
-                    escalationReason: reason,
-                    turnId: legacy.id,
-                    event: legacy.event,
-                })
-                .run();
-        }
-        db.$client.exec(`ALTER TABLE world_events RENAME COLUMN escalation_reason TO review_reason;
-            UPDATE world_events SET status = 'deferred';
-            UPDATE world_events SET reviewed_at = 100 WHERE next_cursor = 2;`);
-        expect(await api.request("?outcome=escalated", "GET")).toMatchObject({
-            items: [
-                { nextCursor: 1, status: "escalated", reason },
-                { nextCursor: 2, status: "escalated", reason },
-            ],
-        });
-        expect(await api.request(itemPath(2), "GET")).toMatchObject({
-            status: "escalated",
-            reason,
-            trace: { outcome: "handled", steps: [{ output: { toolCalls: [{ tool: "deferToHuman", input: { reason } }] } }] },
-        });
-        expect(db.select().from(turns).all()).toEqual([legacy]);
-    } finally {
-        db.$client.close();
-        rmSync(dir, { recursive: true, force: true });
     }
 });

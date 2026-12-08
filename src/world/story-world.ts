@@ -1,7 +1,5 @@
-import { once } from "node:events";
-import express from "express";
 import { z } from "zod";
-import { fakeWorldAction } from "../evals/fake-world-api.ts";
+import { fakeWorldApi } from "../evals/fake-world-api.ts";
 import { httpWorld } from "./client.ts";
 import { guessedPayloadTextKey } from "./schemas.ts";
 
@@ -20,7 +18,7 @@ const Batch = z.strictObject({
     ),
 });
 
-export async function startStoryWorld(input: unknown) {
+export function storyWorld(input: unknown) {
     const batch = Batch.parse(input);
     const start = Date.now();
     const events = batch.events.map((row, i) => {
@@ -42,31 +40,15 @@ export async function startStoryWorld(input: unknown) {
         };
     });
 
-    const app = express();
-    app.use(express.json());
-    app.get("/events", (req, res) => {
-        const after = Number(req.query.after ?? 0);
-        const limit = Number(req.query.limit ?? 100);
-        if (!Number.isSafeInteger(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-            res.status(400).json({ error: "invalid_poll" });
-            return;
+    const worldApi = fakeWorldApi();
+    const storyApi: typeof fetch = (request, init) => {
+        const url = new URL(request instanceof Request ? request.url : request);
+        if (url.pathname !== "/events") {
+            return worldApi(request, init);
         }
-        const offset = Math.max(0, after);
-        const page = events.slice(offset, offset + limit);
-        res.json({ events: page, next_cursor: page.at(-1)?.cursor ?? after });
-    });
-    app.use(async (req, res) => {
-        const response = fakeWorldAction(req.method, req.path, req.body);
-        res.status(response.status)
-            .type("json")
-            .send(await response.text());
-    });
-    const server = app.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") {
-        throw new Error("Expected a loopback port for the mock world.");
-    }
-    const world = httpWorld({ baseUrl: `http://127.0.0.1:${address.port}`, token: "local-story", fetch });
-    return { world, [Symbol.asyncDispose]: () => server[Symbol.asyncDispose]() };
+        const after = Number(url.searchParams.get("after") ?? 0);
+        const page = events.slice(after, after + Number(url.searchParams.get("limit")));
+        return Promise.resolve(Response.json({ events: page, next_cursor: page.at(-1)?.cursor ?? after }));
+    };
+    return httpWorld({ baseUrl: "https://world.story", token: "story", fetch: storyApi });
 }

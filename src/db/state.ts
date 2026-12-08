@@ -30,6 +30,14 @@ export function readState(db: Db): State {
     return { cases: db.select().from(cases).orderBy(asc(cases.createdAt)).all().map(asCaseState) };
 }
 
+const involves = (held: CaseState, actorId: string) =>
+    held.reporterId === actorId || held.messages.some(message => message.actorId === actorId) || held.workOrders.some(order => order.contractorId === actorId);
+
+export function sendersCase(state: State, senderId: string) {
+    const involved = state.cases.filter(held => involves(held, senderId));
+    return involved.length === 1 ? involved[0] : null;
+}
+
 export function writeState(db: Db, state: State) {
     for (const { classification, messages: said, workOrders: raised, ...stored } of state.cases) {
         db.insert(cases)

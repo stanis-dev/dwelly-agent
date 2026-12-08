@@ -5,7 +5,7 @@ import type { World } from "../../world/client.ts";
 import { CaseCreate } from "../../world/schemas.ts";
 import { saveOpenedCase } from "../../db/cases.ts";
 
-const urgencyScale = [
+export const urgencyScale = [
     "emergency: harm to people or the building is happening now and nothing has stopped it, such as water coming in near electrics or a smell of gas.",
     "high: the danger is held for now, or the home is unsafe or unusable until someone comes, such as a suspect circuit the tenant has switched off, no heating in freezing weather, a ground-floor window that will not lock, or water that has reached another flat.",
     "medium: a contractor must come on a routine visit. Something has stopped working, leaks a little or is getting worse, the tenant cannot put it right, and the home stays safe and usable meanwhile.",
@@ -30,7 +30,7 @@ const caseContext = z.object({ world: z.custom<World>(), db: z.custom<Db>(), tur
 
 export const createCase = tool({
     description:
-        "Open a maintenance case for a repair a tenant reported. Opening it tells the landlord; it reaches no contractor. Every call opens a new case, so call it once per problem. Returns the case with its id.",
+        "Open a case for a problem that a tenant reported. The world tells the landlord about the new case. Each call opens a new case, so call it once per problem. Returns the case with its id.",
     inputSchema: caseInput,
     contextSchema: caseContext,
     execute: async ({ rationale, ...report }, { context: { world, db, ...opening } }) => {

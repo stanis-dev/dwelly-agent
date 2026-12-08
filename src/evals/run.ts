@@ -26,7 +26,7 @@ export async function runScenario(db: Db, scenario: Scenario, models: Models) {
     const runDb = openDb(":memory:");
     try {
         writeState(runDb, scenario.startingState);
-        const agent = { model: models.agent, world: evalWorld(fakeWorldApi) };
+        const agent = { model: models.agent, world: evalWorld(fakeWorldApi(scenario.startingState)) };
         const turnId = await handleEvent(runDb, { event: scenario.event, scenarioId: scenario.id, agent, guard: models.guard });
         const turn = getTurn(runDb, turnId);
         if (!turn) {

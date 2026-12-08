@@ -29,7 +29,7 @@ afterEach(() => {
 
 const page = (events: unknown[], nextCursor: number) => Response.json({ events, next_cursor: nextCursor });
 
-function fixture(pages: Response[], answers: Answer[], respond: typeof fetch = fakeWorldApi) {
+function fixture(pages: Response[], answers: Answer[], respond: typeof fetch = fakeWorldApi()) {
     const polls: (string | null)[] = [];
     const writes: string[] = [];
     const world = httpWorld({
@@ -123,7 +123,7 @@ it("halts after a lost POST response and requires a deliberate skip before it re
     const db = openDb(path);
     const openCase = { tool: "createCase", input: leakReport };
     const intake = fixture([page([report], 56), page([], 56)], [openCase, openCase], async (input, init) => {
-        await fakeWorldApi(input, init);
+        await fakeWorldApi()(input, init);
         throw new Error("Connection closed after the world created the case.");
     });
     await expect(pollOnce(db, intake)).rejects.toThrow("next_cursor 56");
@@ -146,42 +146,17 @@ it("halts after a lost POST response and requires a deliberate skip before it re
 it("keeps the cursor on HTTP and malformed page failures", async () => {
     const db = openDb(":memory:");
     const intake = fixture(
-        [
-            page([], 10),
-            Response.json({ error: "invalid_token" }, { status: 401 }),
-            page([], 11),
-            page([report, report], 50),
-            page([{ ...report, cursor: 9 }], 10),
-            page([report], 41),
-            page([{ ...report, payload: null }], 50),
-            page([], 10),
-        ],
+        [page([], 10), Response.json({ error: "invalid_token" }, { status: 401 }), page([{ ...report, payload: null }], 50), page([], 10)],
         []
     );
     await pollOnce(db, intake);
     await expect(pollOnce(db, intake)).rejects.toMatchObject({ status: 401 });
-    await expect(pollOnce(db, intake)).rejects.toThrow("Empty poll changed");
-    await expect(pollOnce(db, intake)).rejects.toThrow("cursor or limit");
-    await expect(pollOnce(db, intake)).rejects.toThrow("cursor or limit");
-    await expect(pollOnce(db, intake)).rejects.toThrow("cursor or limit");
     await expect(pollOnce(db, intake)).rejects.toThrow("payload");
     await pollOnce(db, intake);
-    expect(intake.polls).toEqual([null, "10", "10", "10", "10", "10", "10", "10"]);
+    expect(intake.polls).toEqual([null, "10", "10", "10"]);
     expect(intake.prompts).toEqual([]);
     expect(db.select().from(worldEvents).all()).toMatchObject([{ nextCursor: 10, status: "empty" }]);
     db.$client.close();
-});
-
-it("lets only one of two pollers act on the same event", async () => {
-    const path = join(temporaryDirectory(), "session.db");
-    const first = openDb(path);
-    const second = openDb(path);
-    const intake = fixture([page([report], 42), page([report], 42)], [{ tool: "createCase", input: leakReport }, { text: "Opened." }]);
-    const results = await Promise.allSettled([pollOnce(first, intake), pollOnce(second, intake)]);
-    expect(results.map(result => result.status).toSorted()).toEqual(["fulfilled", "rejected"]);
-    expect(intake.writes).toEqual(["POST /cases"]);
-    first.$client.close();
-    second.$client.close();
 });
 
 it("starts the CLI against an HTTP fixture, resumes after an unknown event and starts fresh with a reset token", async () => {

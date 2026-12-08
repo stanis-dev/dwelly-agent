@@ -3,13 +3,17 @@ import type { Step } from "../src/db/schema.ts";
 import type { Turn } from "../src/evals/scenarios.ts";
 import { Event } from "../src/world/schemas.ts";
 
-export const tenantEmail = (body: string, sender: string): Event =>
+type Sender = { id: string; role: string; name: string };
+
+export const tenantEmail = (body: string, sender: string): Event => emailFrom(body, { id: "act_tenant_1", role: "tenant", name: sender });
+
+export const emailFrom = (body: string, actor: Sender): Event =>
     Event.parse({
         id: "evt_42",
         cursor: 42,
         type: "message.received",
         channel: "email",
-        actor: { id: "act_tenant_1", role: "tenant", name: sender },
+        actor,
         sim_ms: 1200,
         occurred_at: "2026-12-09T13:01:00Z",
         payload: { body },

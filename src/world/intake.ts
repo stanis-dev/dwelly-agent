@@ -5,9 +5,19 @@ import { worldEvents } from "../db/schema.ts";
 import { getTurn } from "../db/turns.ts";
 import type { Model } from "../harness/model.ts";
 import type { LiveWorld } from "./client.ts";
-import { isKnownEvent } from "./schemas.ts";
+import { isKnownEvent, type Event } from "./schemas.ts";
 
 type Intake = { world: LiveWorld; model: Model; guard: Model };
+
+function receiptStatus(db: Db, event: Event | null) {
+    if (!event) {
+        return "empty";
+    }
+    if (db.select({ cursor: worldEvents.nextCursor }).from(worldEvents).where(sql`json_extract(${worldEvents.event}, '$.id') = ${event.id}`).get()) {
+        return "duplicate";
+    }
+    return isKnownEvent(event) ? "started" : "unsupported";
+}
 
 export function skipStartedEvent(db: Db, nextCursor: number) {
     const skipped = db
@@ -21,12 +31,9 @@ export function skipStartedEvent(db: Db, nextCursor: number) {
 }
 
 export async function pollOnce(db: Db, { world, model, guard }: Intake) {
-    const lastPoll = db.select().from(worldEvents).orderBy(desc(worldEvents.nextCursor)).limit(1);
-    const last = lastPoll.get();
+    const last = db.select().from(worldEvents).orderBy(desc(worldEvents.nextCursor)).limit(1).get();
     if (last?.status === "started") {
-        throw new Error(
-            `Event ${last.event?.id} is unfinished at next_cursor ${last.nextCursor}. Stop other intake processes and review its trace before --skip.`
-        );
+        throw new Error(`Event ${last.event?.id} is unfinished at next_cursor ${last.nextCursor}. Review its trace before --skip.`);
     }
     const after = last?.nextCursor ?? null;
     const { event, nextCursor } = await world.pollEvent(after);
@@ -34,33 +41,10 @@ export async function pollOnce(db: Db, { world, model, guard }: Intake) {
         return { status: "empty", nextCursor };
     }
 
-    // Two pollers can read the same page. Only the one that claims it can call the agent.
-    const claimed = db.transaction(
-        tx => {
-            if ((lastPoll.get()?.nextCursor ?? null) !== after) {
-                throw new Error("Another intake process advanced the feed.");
-            }
-            let status: typeof worldEvents.$inferInsert.status = "empty";
-            if (event) {
-                const seen = tx
-                    .select({ cursor: worldEvents.nextCursor })
-                    .from(worldEvents)
-                    .where(sql`json_extract(${worldEvents.event}, '$.id') = ${event.id}`)
-                    .get();
-                if (seen) {
-                    status = "duplicate";
-                } else {
-                    status = isKnownEvent(event) ? "started" : "unsupported";
-                }
-            }
-            tx.insert(worldEvents).values({ event, nextCursor, status }).run();
-            return status;
-        },
-        { behavior: "immediate" }
-    );
-
-    if (!event || claimed !== "started") {
-        return { status: claimed, nextCursor, eventId: event?.id, type: event?.type };
+    const status = receiptStatus(db, event);
+    db.insert(worldEvents).values({ event, nextCursor, status }).run();
+    if (!event || status !== "started") {
+        return { status, nextCursor, eventId: event?.id, type: event?.type };
     }
     const receipt = eq(worldEvents.nextCursor, nextCursor);
     const turnId = await handleEvent(db, {

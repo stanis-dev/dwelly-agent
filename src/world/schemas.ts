@@ -8,6 +8,7 @@ const Actor = z.object({ id: z.string(), role: z.string(), name: z.string() });
 const EventType = z.enum(["message.received", "work_order.accepted", "work_order.declined"]);
 
 export const guessedPayloadTextKey = "body";
+export const guessedPayloadOrderKey = "work_order_id";
 
 export const Event = z
     .object({
@@ -92,6 +93,16 @@ export const WorkOrderCreate = z.object({
     cost_estimate_gbp: z.number().min(0).max(1_000_000).optional(),
 });
 export type WorkOrderCreate = z.infer<typeof WorkOrderCreate>;
+
+export const WorkOrderUpdate = z
+    .object({
+        slot: z.string().min(1).max(200),
+        cost_estimate_gbp: z.number().min(0).max(1_000_000),
+        landlord_approved: z.boolean(),
+    })
+    .partial()
+    .refine(update => Object.keys(update).length > 0, "at least one field");
+export type WorkOrderUpdate = z.infer<typeof WorkOrderUpdate>;
 
 export const ActorMessage = z.object({ subject: z.string().max(300).optional(), body: z.string().min(1).max(10_000) });
 export type ActorMessage = z.infer<typeof ActorMessage>;

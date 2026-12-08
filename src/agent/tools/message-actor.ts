@@ -2,9 +2,11 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { Db } from "../../db/client.ts";
 import type { World } from "../../world/client.ts";
-import { ActorMessage } from "../../world/schemas.ts";
+import { ActorMessage, type Event } from "../../world/schemas.ts";
 import { holdsCase } from "../../db/cases.ts";
-import { saveSentMessage } from "../../db/messages.ts";
+import { saveSentMessage, sentThisTurn } from "../../db/messages.ts";
+import { readState } from "../../db/state.ts";
+import { caseOrders } from "../../db/work-orders.ts";
 
 const messageInput = z.object({
     actor_id: z
@@ -15,19 +17,53 @@ const messageInput = z.object({
     body: ActorMessage.shape.body.describe("The whole email in plain text, opening with the reader's first name."),
 });
 
-const messageContext = z.object({ world: z.custom<World>(), db: z.custom<Db>(), turnId: z.string() });
+type MessageInput = z.infer<typeof messageInput>;
+type MessageContext = { world: World; db: Db; turnId: string; event: Event };
+
+const knownActors = (db: Db) =>
+    new Set(
+        readState(db).cases.flatMap(held =>
+            [held.reporterId].concat(
+                held.messages.map(message => message.actorId),
+                held.workOrders.map(order => order.contractorId),
+            ),
+        ),
+    );
+
+async function refusal({ actor_id, case_id }: MessageInput, { world, db, turnId, event }: MessageContext) {
+    if (case_id && !holdsCase(db, case_id)) {
+        return `The desk holds no case ${case_id}. Pass a case's id from cases, or null.`;
+    }
+    if (sentThisTurn(db, { turnId, actorId: actor_id })) {
+        return `You already wrote to ${actor_id} in this turn, and each person gets one message per turn.`;
+    }
+    if (actor_id === event.actor?.id) {
+        return null;
+    }
+    const { contractors } = await world.listContractors();
+    if (contractors.some(contractor => contractor.id === actor_id)) {
+        const taken = case_id !== null && caseOrders(db, case_id).some(order => order.contractorId === actor_id && order.status === "accepted");
+        return taken ? null : `${actor_id} has not accepted an order on this case. The order itself asks them; message them once they accept.`;
+    }
+    if (!knownActors(db).has(actor_id)) {
+        return `The desk knows no actor ${actor_id}. Pass actor.id from the event, an actorId or reporterId from cases, or a contractor's id from the directory.`;
+    }
+    return null;
+}
 
 export const messageActor = tool({
     description:
         "Send an email to a tenant, the landlord or a contractor. The reader sees this message and nothing else you write. Returns once the world has accepted it; a reply arrives later as a new event.",
     inputSchema: messageInput,
-    contextSchema: messageContext,
-    execute: async ({ actor_id, case_id, body }, { context: { world, db, turnId } }) => {
-        if (case_id && !holdsCase(db, case_id)) {
-            throw new Error(`The desk holds no case ${case_id}. Pass a case's id from cases, or null.`);
+    contextSchema: z.object({ world: z.custom<World>(), db: z.custom<Db>(), turnId: z.string(), event: z.custom<Event>() }),
+    execute: async (message, { context }) => {
+        const instructions = await refusal(message, context);
+        if (instructions) {
+            return { sent: null, instructions };
         }
-        const accepted = await world.messageActor(actor_id, { body });
-        saveSentMessage(db, { turnId, actorId: actor_id, body, caseId: case_id });
+        const { world, db, turnId } = context;
+        const accepted = await world.messageActor(message.actor_id, { body: message.body });
+        saveSentMessage(db, { turnId, actorId: message.actor_id, body: message.body, caseId: message.case_id });
         return accepted;
     },
 });
