@@ -75,7 +75,45 @@ const EventRow = z.object({
     cost: z.number().nullable(),
 });
 export const EventList = z.array(EventRow);
-export const EventDetails = EventRow.extend({ event: Event, trace: Turn.nullable() });
+const CaseMessage = z.object({
+    id: z.int(),
+    turnId: z.string(),
+    from: z.string(),
+    actorId: z.string().nullable(),
+    name: z.string().nullable(),
+    body: z.string(),
+    sentAt: z.string(),
+    cursor: z.int().nullable(),
+});
+const CaseOrder = z.object({
+    id: z.string(),
+    contractorId: z.string(),
+    slot: z.string().nullable(),
+    status: z.string(),
+    costEstimateGbp: z.number().nullable(),
+    landlordApproved: z.boolean(),
+});
+const CaseHistory = z.object({
+    id: z.string(),
+    reporterId: z.string().nullable(),
+    title: z.string(),
+    urgency: z.string().nullable(),
+    rationale: z.string().nullable(),
+    status: z.string(),
+    createdAt: z.string(),
+    messages: z.array(CaseMessage),
+    workOrders: z.array(CaseOrder),
+});
+export type CaseHistory = z.infer<typeof CaseHistory>;
+const SessionCase = CaseHistory.extend({ session: z.string() });
+export const CaseList = z.object({ cases: z.array(SessionCase), unreadable: z.array(z.object({ session: z.string(), error: z.string() })) });
+export const CaseDetails = SessionCase.extend({ turns: z.array(Turn) });
+
+export function sessionLabel(session: string) {
+    const [kind, id] = session.split("-");
+    return `${kind === "live" ? "Live" : "Story"} ${id.slice(0, 8)}`;
+}
+export const EventDetails = EventRow.extend({ event: Event, trace: Turn.nullable(), cases: z.array(CaseHistory) });
 
 const ToolCheck = z.object({
     kind: z.literal("tool"),

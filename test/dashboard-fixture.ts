@@ -16,15 +16,16 @@ export async function dashboard(directory: string) {
     if (!address || typeof address === "string") {
         throw new Error("Expected a TCP port");
     }
-    const base = `http://127.0.0.1:${address.port}/events`;
+    const get = async (path: string): Promise<unknown> => {
+        const response = await fetch(`http://127.0.0.1:${address.port}${path}`);
+        if (!response.ok) {
+            throw new Error(`${response.status} ${await response.text()}`);
+        }
+        return response.json();
+    };
     return {
-        async request(path: string): Promise<unknown> {
-            const response = await fetch(base + path);
-            if (!response.ok) {
-                throw new Error(`${response.status} ${await response.text()}`);
-            }
-            return response.json();
-        },
+        request: (path: string) => get(`/events${path}`),
+        cases: (path: string) => get(`/cases${path}`),
         async [Symbol.asyncDispose]() {
             await server[Symbol.asyncDispose]();
             db.$client.close();

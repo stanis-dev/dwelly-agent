@@ -1,19 +1,15 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CaseThread } from "@/components/case-thread";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { IncomingEvent } from "@/components/incoming-event";
 import { TurnSteps } from "@/components/turn-steps";
 import { Button } from "@/components/ui/button";
-import { api, dayAndTime, EventDetails } from "@/lib/api";
+import { api, dayAndTime, EventDetails, sessionLabel } from "@/lib/api";
 import { eventFilters, eventQueryString } from "@/lib/event-filters";
 
 export const dynamic = "force-dynamic";
-
-function sessionLabel(session: string) {
-    const [kind, id] = session.split("-");
-    return `${kind === "live" ? "Live" : "Story"} ${id.slice(0, 8)}`;
-}
 
 export default async function EventPage({
     params,
@@ -28,6 +24,7 @@ export default async function EventPage({
     if (!item) {
         notFound();
     }
+    const { turnId } = item;
 
     return (
         <main className="page-column flex flex-col gap-4 py-6">
@@ -53,6 +50,21 @@ export default async function EventPage({
                 </p>
             )}
             <IncomingEvent event={{ ...item.event, text: item.text }} />
+            {turnId &&
+                item.cases.map(held => (
+                    <CaseThread
+                        key={held.id}
+                        held={held}
+                        session={session}
+                        turnId={turnId}
+                        turns={[]}
+                        title={
+                            <Link href={`/cases/${session}/${held.id}`} className="text-sm font-medium underline-offset-4 hover:underline">
+                                {held.title}
+                            </Link>
+                        }
+                    />
+                ))}
             {item.trace && <TurnSteps turn={item.trace} />}
         </main>
     );

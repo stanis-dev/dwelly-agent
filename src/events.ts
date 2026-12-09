@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { turnCases } from "./db/case-history.ts";
 import { sessionEvents } from "./db/events.ts";
 import { discoverSessions, withSession, type SessionDirectories } from "./db/session-files.ts";
 import { getTurn } from "./db/turns.ts";
@@ -41,7 +42,13 @@ export function eventsRouter(directories: SessionDirectories) {
             path &&
             withSession(path, db => {
                 const row = sessionEvents(db, session).find(it => String(it.nextCursor) === cursor);
-                return row && { ...row, trace: row.turnId ? (getTurn(db, row.turnId) ?? null) : null };
+                return (
+                    row && {
+                        ...row,
+                        trace: row.turnId ? (getTurn(db, row.turnId) ?? null) : null,
+                        cases: row.turnId ? turnCases(db, { turnId: row.turnId, event: row.event }) : [],
+                    }
+                );
             });
         if (!found) {
             res.status(404).json({ error: "No such event." });

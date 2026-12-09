@@ -8,6 +8,7 @@ import { listEvalRuns } from "./db/eval-results.ts";
 import type { Db } from "./db/client.ts";
 import { scenarios } from "./evals/scenarios.ts";
 import { lastResult, runScenario } from "./evals/run.ts";
+import { casesRouter } from "./cases.ts";
 import { eventsRouter } from "./events.ts";
 import type { SessionDirectories } from "./db/session-files.ts";
 import { eventText } from "./world/schemas.ts";
@@ -30,6 +31,7 @@ export function createApp(db: Db, models: Models, directories: SessionDirectorie
     const app = express();
     app.use(express.json({ limit: "1mb" }));
     app.use("/events", eventsRouter(directories));
+    app.use("/cases", casesRouter(directories));
 
     app.get("/health", (_req, res) => {
         db.get(sql`select 1`);

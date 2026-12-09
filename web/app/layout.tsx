@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <body className="flex h-dvh flex-col bg-background text-foreground">
                 <TooltipProvider>
                     <Nav />
-                    <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+                    <div className="relative min-h-0 flex-1 overflow-y-auto">{children}</div>
                 </TooltipProvider>
                 {process.env.NODE_ENV === "development" && <Agentation endpoint="http://localhost:4747" />}
             </body>
