@@ -72,3 +72,16 @@ The agent's state is its cases, each with a `classification` (urgency and ration
 The agent handles one event per turn, and each turn keeps every guard verdict, model call and tool call as a step: open [Events](http://localhost:3002/events), or **Run history** on the Evals page for eval runs.
 
 The agent's model runs at reasoning effort `medium` (`src/agent/agent.ts`). The API keeps the reasoning itself encrypted and returns a summary only on the calls where the model reasoned. Each model step keeps that summary and its count of reasoning tokens. The trace shows the summary as an Agent line ahead of the tools that call picked.
+
+## Coding agents
+
+Claude Code and Codex share one setup.
+
+- `AGENTS.md` holds the project rules. `next dev` writes `web/AGENTS.md`, which sends agents to the Next.js docs in `web/node_modules/next/dist/docs/`.
+- `.claude/skills/` holds the skills, and `.agents/skills` links to it for Codex.
+    - `agent-change` is ours. It covers how to change the agent's prompt, tools, guard and evals, how to read a trace, and how to turn a failure into a scenario.
+    - `ai-sdk` is copied from `node_modules/ai/skills/` at `ai` 7.0.179. It sends agents to the AI SDK docs in `node_modules/ai/docs/`. Copy it again after you upgrade `ai`.
+    - `next-dev-loop` comes from vercel/next.js and `shadcn` from shadcn-ui/ui. `npx skills` installed both, and `skills-lock.json` pins them.
+- `.mcp.json` and `.codex/config.toml` add two MCP servers. `openaiDeveloperDocs` answers on OpenAI models, prices and parameters. `agentation` passes on the notes you pin to dashboard elements with the Agentation toolbar, which `web/app/layout.tsx` shows in development.
+- After every edit, `.claude/lint.sh` fixes, formats and lints the saved file and hands the errors it cannot fix back to the agent. `.claude/settings.json` and `.codex/hooks.json` run it.
+- `lint-rules.mjs` adds oxlint rules for what agents kept writing: pass-through functions, optional parameters that every caller passes or none does, and one-line if blocks. Each error message says how to fix the code.
