@@ -12,7 +12,7 @@ const messageInput = z.object({
     actor_id: z
         .string()
         .min(1)
-        .describe("The id of the actor who reads the message: actor.id on an event they sent, actorId on a message in a case, or a contractor's id."),
+        .describe("The id of the actor who reads the message: actor.id on an event they sent, actorId on a message in cases or unfiled, or a contractor's id."),
     case_id: z.uuid().nullable().describe("The id of the case the message is about, from cases or as createCase returned it. null when it concerns no case."),
     body: ActorMessage.shape.body.describe("The whole email in plain text, opening with the reader's first name."),
 });
@@ -20,15 +20,14 @@ const messageInput = z.object({
 type MessageInput = z.infer<typeof messageInput>;
 type MessageContext = { world: World; db: Db; turnId: string; event: Event };
 
-const knownActors = (db: Db) =>
-    new Set(
-        readState(db).cases.flatMap(held =>
-            [held.reporterId].concat(
-                held.messages.map(message => message.actorId),
-                held.workOrders.map(order => order.contractorId),
-            ),
-        ),
-    );
+const knownActors = (db: Db) => {
+        const { cases, unfiled } = readState(db);
+        return new Set(
+            cases
+                .flatMap(held => [held.reporterId].concat(held.messages.map(message => message.actorId), held.workOrders.map(order => order.contractorId)))
+                .concat(unfiled.map(message => message.actorId)),
+        );
+    };
 
 async function refusal({ actor_id, case_id }: MessageInput, { world, db, turnId, event }: MessageContext) {
     if (case_id && !storedCase(db, case_id)) {
@@ -46,7 +45,7 @@ async function refusal({ actor_id, case_id }: MessageInput, { world, db, turnId,
         return taken ? null : `${actor_id} has not accepted an order on this case. The order itself asks them; message them once they accept.`;
     }
     if (!knownActors(db).has(actor_id)) {
-        return `The desk knows no actor ${actor_id}. Pass actor.id from the event, an actorId or reporterId from cases, or a contractor's id from the directory.`;
+        return `The desk knows no actor ${actor_id}. Pass actor.id from the event, an actorId or reporterId from cases, an actorId from unfiled, or a contractor's id from the directory.`;
     }
     return null;
 }

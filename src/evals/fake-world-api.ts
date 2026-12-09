@@ -124,7 +124,7 @@ const worldOrder = (caseId: string, order: CaseWorkOrder): WorkOrder => ({
     created_at: order.createdAt.toISOString(),
 });
 
-export function fakeWorldApi(state: State = { cases: [] }): typeof fetch {
+export function fakeWorldApi(state: Pick<State, "cases"> = { cases: [] }): typeof fetch {
     const held: Held = {
         cases: new Map(state.cases.map(stored => [stored.id, worldCase(stored)])),
         orders: new Map(state.cases.flatMap(({ id, workOrders }) => workOrders.map(order => [order.id, worldOrder(id, order)] as const))),

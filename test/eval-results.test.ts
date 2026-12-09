@@ -11,7 +11,7 @@ const opensACase: Scenario = {
     group: "archive",
     case: null,
     name: "Opens a case",
-    startingState: { cases: [] },
+    startingState: { cases: [], unfiled: [] },
     event: tenantEmail("Water is pouring through my bathroom ceiling!", "Emma Clarke"),
     expectations: [{ kind: "state", name: "one open emergency case", cases: [{ status: "open", classification: { urgency: "emergency" } }] }],
 };

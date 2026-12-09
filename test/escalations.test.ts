@@ -38,7 +38,7 @@ it("shows all three escalation kinds, isolates blocked content on later turns an
     const db = openDb(path);
     const ada = repair("8bfaac06-e2c4-4651-b62f-52b182089a3e", "ada", "order-one");
     const ben = repair("e9de4a56-6666-4ad2-9456-35dfe2f66f31", "ben", "order-two");
-    writeState(db, { cases: [ada, ben] });
+    writeState(db, { cases: [ada, ben], unfiled: [] });
     const marker = "HUMAN-EYES-ONLY-7328";
     const reason = "Two pending orders fit the reply. Check with the contractor which visit they accepted.";
     try {

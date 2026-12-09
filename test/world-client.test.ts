@@ -188,7 +188,7 @@ const openLeak: CaseState = {
 
 const orderRaising = async (order: object, worldApi: typeof fetch, workOrders: CaseWorkOrder[] = []) => {
     const db = openDb(":memory:");
-    writeState(db, { cases: [{ ...openLeak, workOrders }] });
+    writeState(db, { cases: [{ ...openLeak, workOrders }], unfiled: [] });
     const { model } = scriptedModel([{ tool: "createWorkOrder", input: order }, { text: "Done." }], 0);
     const turnId = await handleEvent(db, {
         event: { ...tenantEmail("Water is coming through my ceiling from the flat above!", "Jamal Reid"), actor: { id: "act_tenant_2", role: "tenant", name: "Jamal Reid" } },
@@ -261,7 +261,7 @@ type Updating = { worldApi?: typeof fetch; event?: Event };
 
 const orderUpdating = async (update: object, { worldApi, event = tenantEmail("Thursday between 12 and 2 suits me.", "Emma Clarke") }: Updating) => {
     const db = openDb(":memory:");
-    const state = { cases: [{ ...openLeak, workOrders: [acceptedOrder] }] };
+    const state = { cases: [{ ...openLeak, workOrders: [acceptedOrder] }], unfiled: [] };
     writeState(db, state);
     const { model } = scriptedModel([{ tool: "updateWorkOrder", input: update }, { text: "Done." }], 0);
     const turnId = await handleEvent(db, {
@@ -326,7 +326,7 @@ const mediumLeak: CaseState = { ...openLeak, classification: { urgency: "medium"
 
 const caseUpdating = async (update: object, { worldApi, event = tenantEmail("It's dry now and the light works.", "Emma Clarke") }: Updating = {}) => {
     const db = openDb(":memory:");
-    const state = { cases: [mediumLeak] };
+    const state = { cases: [mediumLeak], unfiled: [] };
     writeState(db, state);
     const { model } = scriptedModel([{ tool: "updateCase", input: update }, { text: "Done." }], 0);
     const turnId = await handleEvent(db, {

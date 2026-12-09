@@ -1,4 +1,4 @@
-import { asc, isNotNull } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { cases, messages, workOrders } from "./schema.ts";
 
@@ -13,13 +13,16 @@ export type CaseState = Omit<StoredCase, "urgency" | "rationale"> & {
     messages: CaseMessage[];
     workOrders: CaseWorkOrder[];
 };
-export type State = { cases: CaseState[] };
+export type UnfiledMessage = CaseMessage & Pick<StoredMessage, "turnId">;
+export type State = { cases: CaseState[]; unfiled: UnfiledMessage[] };
 
 const asCaseMessage = ({ from, actorId, name, body, sentAt }: StoredMessage): CaseMessage => ({ from, actorId, name, body, sentAt });
+const asUnfiledMessage = ({ from, actorId, name, body, sentAt, turnId }: StoredMessage): UnfiledMessage => ({ from, actorId, name, body, sentAt, turnId });
 const asCaseWorkOrder = ({ caseId: _, ...order }: StoredWorkOrder): CaseWorkOrder => order;
 
 export function readState(db: Db): State {
-    const filed = db.select().from(messages).where(isNotNull(messages.caseId)).orderBy(asc(messages.id)).all();
+    const saved = db.select().from(messages).orderBy(asc(messages.id)).all();
+    const filed = saved.filter(message => message.caseId !== null);
     const raised = db.select().from(workOrders).orderBy(asc(workOrders.createdAt)).all();
     const asCaseState = ({ urgency, rationale, ...stored }: StoredCase): CaseState => ({
         ...stored,
@@ -27,7 +30,10 @@ export function readState(db: Db): State {
         messages: filed.filter(message => message.caseId === stored.id).map(asCaseMessage),
         workOrders: raised.filter(order => order.caseId === stored.id).map(asCaseWorkOrder),
     });
-    return { cases: db.select().from(cases).orderBy(asc(cases.createdAt)).all().map(asCaseState) };
+    return {
+        cases: db.select().from(cases).orderBy(asc(cases.createdAt)).all().map(asCaseState),
+        unfiled: saved.filter(message => message.caseId === null).map(asUnfiledMessage),
+    };
 }
 
 const involves = (held: CaseState, actorId: string) =>
@@ -39,6 +45,11 @@ export function sendersCase(state: State, senderId: string) {
 }
 
 export function writeState(db: Db, state: State) {
+    for (const message of state.unfiled) {
+        db.insert(messages)
+            .values({ ...message, caseId: null })
+            .run();
+    }
     for (const { classification, messages: said, workOrders: raised, ...stored } of state.cases) {
         db.insert(cases)
             .values({ ...stored, ...classification })

@@ -1,7 +1,7 @@
 import { generateText, isStepCount, tool } from "ai";
 import { z } from "zod";
 import type { Db } from "../db/client.ts";
-import { readState, type CaseState } from "../db/state.ts";
+import { readState } from "../db/state.ts";
 import type { Model } from "../harness/model.ts";
 import { traced } from "../harness/trace.ts";
 import type { World } from "../world/client.ts";
@@ -16,7 +16,7 @@ import { updateWorkOrder } from "./tools/update-work-order.ts";
 
 export type Agent = { model: Model; world: World };
 
-const withoutTurn = ({ turnId: _, ...held }: CaseState) => held;
+const withoutTurn = <Held extends { turnId: string }>({ turnId: _, ...held }: Held) => held;
 
 const escalate = tool({
     description:
@@ -47,12 +47,8 @@ export function runAgent(db: Db, { model, world }: Agent, { event, turnId }: { e
             escalating ||= content.some(part => part.type === "tool-call" && part.toolName === "escalate");
         },
         toolApproval: ({ toolCall }) => (escalating && toolCall.toolName !== "escalate" ? "denied" : "not-applicable"),
-        stopWhen: [
-            () => escalating,
-            isStepCount(8),
-            ({ steps }) => steps.some(step => step.content.some(part => part.type === "tool-error")),
-        ],
+        stopWhen: [() => escalating, isStepCount(8), ({ steps }) => steps.some(step => step.content.some(part => part.type === "tool-error"))],
         telemetry: traced("agent"),
-        prompt: JSON.stringify({ cases: state.cases.map(withoutTurn), event }, null, 2),
+        prompt: JSON.stringify({ cases: state.cases.map(withoutTurn), unfiled: state.unfiled.filter(message => message.turnId !== turnId).map(withoutTurn), event }, null, 2),
     });
 }

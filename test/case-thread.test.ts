@@ -43,7 +43,7 @@ type Turn = { held: CaseState[]; event: Event; answers: Answer[] };
 
 const handled = async ({ held, event, answers }: Turn) => {
     const db = openDb(":memory:");
-    writeState(db, { cases: held });
+    writeState(db, { cases: held, unfiled: [] });
     const worldApi = vi.fn<typeof fetch>(fakeWorldApi({ cases: held }));
     const { model, prompts } = scriptedModel(answers, 0);
     const turnId = await handleEvent(db, { event, scenarioId: null, agent: { model, world: evalWorld(worldApi) }, guard: guardSays(cleanVerdict, 0) });

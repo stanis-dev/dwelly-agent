@@ -1,5 +1,5 @@
 import type { getTurn } from "../db/turns.ts";
-import type { CaseMessage, CaseState, CaseWorkOrder, State } from "../db/state.ts";
+import type { CaseMessage, CaseState, CaseWorkOrder, State, UnfiledMessage } from "../db/state.ts";
 import type { ToolStep } from "../db/schema.ts";
 import { Event, guessedPayloadTextKey, type Case } from "../world/schemas.ts";
 import archive from "./archive.json" with { type: "json" };
@@ -113,7 +113,7 @@ const caseCount = (count: number) => (count === 1 ? "1 case" : `${count} cases`)
 
 const withNewest = (stored: CaseState) => ({ ...stored, lastMessage: stored.messages.at(-1) ?? null, workOrder: stored.workOrders.at(-1) ?? null });
 
-export function inspectState(check: StateCheck, state: State): Inspection {
+export function inspectState(check: StateCheck, state: Pick<State, "cases">): Inspection {
     const paired = new Set<string>();
     const held = state.cases.map(withNewest);
     const fields = check.cases.flatMap((want, row) => {
@@ -148,7 +148,7 @@ const eventFrom = (incoming: Incoming | Decision, cursor: number) =>
             : { type: "message.received", channel: "email", actor: incoming.sender, payload: { [guessedPayloadTextKey]: incoming.body } }),
     });
 
-const emptyState: State = { cases: [] };
+const emptyState: State = { cases: [], unfiled: [] };
 
 type Reading = { urgency: NonNullable<Case["urgency"]>; decidedBy: string; reply: string };
 
@@ -355,16 +355,18 @@ const sent = (reader: Sender, { body, sent_at }: Archived): CaseMessage => ({
 });
 
 // The world tells the landlord of each new case, and the landlord's answer in the feed is where the agent learns the landlord's id.
-// The archive holds no such answer, so this message stands in for it in the cases where the desk later writes to the landlord.
-const landlordAnswer = (landlord: Sender, sentAt: string): CaseMessage => ({
+// No case names the landlord, so the live desk files that answer under no case. The archive holds no such answer, so this message
+// stands in for it in the cases where the desk later writes to the landlord.
+const landlordAnswer = (landlord: Sender, sentAt: string): UnfiledMessage => ({
     from: landlord.role,
     actorId: landlord.id,
     name: landlord.name,
     body: "Thanks for letting me know. Keep me posted on what it needs and what it will cost.",
     sentAt: new Date(sentAt),
+    turnId: "archive",
 });
 
-const sinceReport = [received(said(report, emma)), sent(emma, safetyAdvice), landlordAnswer(mrHughes, safetyAdvice.sent_at)];
+const sinceReport = [received(said(report, emma)), sent(emma, safetyAdvice)];
 const sincePlumberCalled = [...sinceReport, received(said(lightOff, emma)), sent(emma, plumberComing)];
 const sinceQuote = [...sincePlumberCalled, received(said(quote, flowFixPlumber)), sent(mrHughes, askedForApproval)];
 const sinceGoAhead = [...sinceQuote, received(approval), sent(flowFixPlumber, goAhead)];
@@ -403,6 +405,7 @@ const ceilingLeakWith = (status: CaseState["status"], thread: CaseMessage[], wor
             updatedAt: ceilingLeakReportedAt,
         },
     ],
+    unfiled: [landlordAnswer(mrHughes, safetyAdvice.sent_at)],
 });
 
 const oneEmergencyCase = (status: CaseState["status"], more: Record<string, unknown>) =>
@@ -522,12 +525,13 @@ const stateBefore = (
                 classification,
                 propertyId: closed.property.id,
                 status,
-                messages: landlord ? [...archived.slice(0, 2), landlordAnswer(landlord, closed.messages[1].sent_at), ...archived.slice(2)] : archived,
+                messages: archived,
                 workOrders,
                 createdAt: reportedAt,
                 updatedAt: reportedAt,
             },
         ],
+        unfiled: landlord ? [landlordAnswer(landlord, closed.messages[1].sent_at)] : [],
     };
 };
 

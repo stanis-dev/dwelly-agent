@@ -111,7 +111,7 @@ describe("inspectState", () => {
 describe("writeState", () => {
     it("stores a case with its messages and work orders, and readState gives the same state back", () => {
         const db = openDb(":memory:");
-        const state = { cases: [stored("a", { messages: [said("tenant", "There is a drip under the sink.")], workOrders: [order(310)] })] };
+        const state = { cases: [stored("a", { messages: [said("tenant", "There is a drip under the sink.")], workOrders: [order(310)] })], unfiled: [] };
         writeState(db, state);
         expect(readState(db)).toEqual(state);
     });
