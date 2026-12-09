@@ -3,7 +3,7 @@ import type { KnipConfig } from "knip";
 const cssImports = (text: string) => [...text.matchAll(/(?<=@)import[^;]+/g)].join("\n");
 
 export default {
-    ignore: [".claude/skills/**", ".agents/skills/**"],
+    ignore: [".claude/skills/**"],
     workspaces: {
         web: { ignore: ["components/ui/**"] },
     },
