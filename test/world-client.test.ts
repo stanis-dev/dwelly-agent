@@ -7,7 +7,7 @@ import { cases, messages } from "../src/db/schema.ts";
 import { readState, writeState, type CaseState, type CaseWorkOrder } from "../src/db/state.ts";
 import { httpWorld, WorldError } from "../src/world/client.ts";
 import { contractors, evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
-import type { CaseCreate, Event } from "../src/world/schemas.ts";
+import { eventText, type CaseCreate, type Event } from "../src/world/schemas.ts";
 import { emailFrom, leakReport, tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel } from "./scripted-model.ts";
 
@@ -419,7 +419,7 @@ describe("messages in the state", () => {
             {
                 classification: { urgency: "emergency", rationale: leakReport.rationale },
                 messages: [
-                    { from: "tenant", actorId: "act_tenant_1", name: "Emma Clarke", body: water.text },
+                    { from: "tenant", actorId: "act_tenant_1", name: "Emma Clarke", body: eventText(water) },
                     { from: "manager", actorId: "act_tenant_1", name: null, body: reply.body },
                 ],
             },

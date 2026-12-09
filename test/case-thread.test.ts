@@ -4,7 +4,7 @@ import { openDb } from "../src/db/client.ts";
 import { readState, writeState, type CaseState, type CaseWorkOrder } from "../src/db/state.ts";
 import { getTurn } from "../src/db/turns.ts";
 import { evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
-import type { Event } from "../src/world/schemas.ts";
+import { eventText, type Event } from "../src/world/schemas.ts";
 import { tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel, type Answer } from "./scripted-model.ts";
 
@@ -36,8 +36,8 @@ const ordered: CaseState = { ...leak, workOrders: [pending] };
 const secondLeak: CaseState = { ...leak, id: "7a1d4e2b-9c3f-4b6a-8d5e-1f2a3b4c5d6e", title: "Bathroom tap drips", messages: [] };
 
 const fromHannah = tenantEmail("It's dripping a bit faster now.", "Hannah Osei");
-const fromNeighbour: Event = { ...fromHannah, actor: { id: "act_tenant_2", role: "tenant", name: "Jamal Reid" }, text: "There's a stain on my ceiling." };
-const fromLandlord: Event = { ...fromHannah, actor: { id: "act_landlord_1", role: "landlord", name: "Margaret Whitlow" }, text: "Fine to go ahead." };
+const fromNeighbour: Event = { ...fromHannah, actor: { id: "act_tenant_2", role: "tenant", name: "Jamal Reid" }, payload: { body: "There's a stain on my ceiling." } };
+const fromLandlord: Event = { ...fromHannah, actor: { id: "act_landlord_1", role: "landlord", name: "Margaret Whitlow" }, payload: { body: "Fine to go ahead." } };
 
 type Turn = { held: CaseState[]; event: Event; answers: Answer[] };
 
@@ -75,7 +75,7 @@ describe("the agent's view of its cases", () => {
             cases: [
                 { id: leak.id, title: leak.title, status: "open", messages: [{ body: leak.messages[0].body }], workOrders: [{ id: pending.id, contractorId: "c_B", slot: null, status: "pending", costEstimateGbp: null, landlordApproved: false }] },
             ],
-            event: { id: fromHannah.id, text: fromHannah.text },
+            event: { id: fromHannah.id, payload: fromHannah.payload },
         });
     });
 });
@@ -96,7 +96,7 @@ describe("messages on a later turn", () => {
 
     it("files a message the agent leaves unanswered under the sender's only case", async () => {
         const { cases } = await handled({ held: [leak], event: fromHannah, answers: [{ text: "Nothing to do." }] });
-        expect(cases[0].messages.map(message => message.body)).toEqual([leak.messages[0].body, fromHannah.text]);
+        expect(cases[0].messages.map(message => message.body)).toEqual([leak.messages[0].body, eventText(fromHannah)]);
     });
 
     it("leaves an unanswered message unfiled when its sender has two cases or none", async () => {

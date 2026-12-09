@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { cases, messages } from "./schema.ts";
-import type { Event } from "../world/schemas.ts";
+import { eventText, type Event } from "../world/schemas.ts";
 import { readState, sendersCase } from "./state.ts";
 
 const caseOpenedIn = (db: Db, turnId: string) => db.select({ id: cases.id }).from(cases).where(eq(cases.turnId, turnId)).get()?.id ?? null;
@@ -17,7 +17,7 @@ export function saveReceivedMessage(db: Db, event: Event, turnId: string) {
             from: event.actor.role,
             actorId: event.actor.id,
             name: event.actor.name,
-            body: event.text,
+            body: eventText(event),
             sentAt: new Date(event.occurred_at),
         })
         .run();

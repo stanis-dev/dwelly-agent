@@ -10,6 +10,7 @@ import { scenarios } from "./evals/scenarios.ts";
 import { lastResult, runScenario } from "./evals/run.ts";
 import { eventsRouter } from "./events.ts";
 import type { SessionDirectories } from "./db/session-files.ts";
+import { eventText } from "./world/schemas.ts";
 
 // oxlint-disable-next-line max-params -- Express takes a handler as an error handler only when it has four parameters.
 const onError: ErrorRequestHandler = (err, _req, res, next) => {
@@ -47,7 +48,7 @@ export function createApp(db: Db, models: Models, directories: SessionDirectorie
             res.status(404).json({ error: "no such eval run" });
             return;
         }
-        res.json(turn);
+        res.json({ ...turn, text: eventText(turn.event) });
     });
 
     app.get("/evals", (_req, res) => {
@@ -57,7 +58,7 @@ export function createApp(db: Db, models: Models, directories: SessionDirectorie
                 group: c.group,
                 case: c.case,
                 name: c.name,
-                event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: c.event.text },
+                event: { type: c.event.type, channel: c.event.channel, actor: c.event.actor, text: eventText(c.event) },
                 expectations: c.expectations.map(e => (e.kind === "code" ? { kind: e.kind, name: e.name } : e)),
                 lastResult: lastResult(db, c.id),
             }))

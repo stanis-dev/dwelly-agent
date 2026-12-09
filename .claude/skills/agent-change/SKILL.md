@@ -35,7 +35,6 @@ Picture a competent property manager who reads only the system prompt, the tool 
 Live and story turns open from the [Events page](http://localhost:3002/events), eval runs from Run history on the Evals page. The SQLite files sit in `data/`. Open them read-only.
 
 - `output.reasoning` on an `agent` step is often empty: at `medium` about one call in nine returns a summary, and the summary is a few words long.
-- Live intake ends a turn at the first tool error. An eval run lets the agent go on past it, so a replay can go further than the live turn did.
 
 To find why the agent did something:
 

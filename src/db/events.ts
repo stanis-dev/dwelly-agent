@@ -1,6 +1,7 @@
 import { eq, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { turns, worldEvents } from "./schema.ts";
+import { eventText } from "../world/schemas.ts";
 
 export function sessionEvents(db: Db, session: string) {
     return db
@@ -28,7 +29,7 @@ export function sessionEvents(db: Db, session: string) {
                           type: event.type,
                           sender: event.actor?.name ?? null,
                           occurredAt: event.occurred_at,
-                          text: event.text,
+                          text: eventText(event),
                           reason: receipt.status === "unsupported" ? `No handler for event type "${event.type}".` : (escalationReason ?? error),
                           event,
                       },

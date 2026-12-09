@@ -52,7 +52,7 @@ export default async function EventPage({
                     {item.reason}
                 </p>
             )}
-            <IncomingEvent event={item.event} />
+            <IncomingEvent event={{ ...item.event, text: item.text }} />
             {item.trace && <TurnSteps turn={item.trace} />}
         </main>
     );

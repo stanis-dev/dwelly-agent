@@ -14,7 +14,7 @@ import { messageActor } from "./tools/message-actor.ts";
 import { updateCase } from "./tools/update-case.ts";
 import { updateWorkOrder } from "./tools/update-work-order.ts";
 
-export type Agent = { model: Model; world: World; stopOnToolError?: boolean };
+export type Agent = { model: Model; world: World };
 
 const withoutTurn = ({ turnId: _, ...held }: CaseState) => held;
 
@@ -26,7 +26,7 @@ const escalate = tool({
 
 const tools = { createCase, updateCase, listContractors, createWorkOrder, updateWorkOrder, messageActor, escalate };
 
-export function runAgent(db: Db, { model, world, stopOnToolError }: Agent, { event, turnId }: { event: Event; turnId: string }) {
+export function runAgent(db: Db, { model, world }: Agent, { event, turnId }: { event: Event; turnId: string }) {
     let escalating = false;
     const state = readState(db);
     return generateText({
@@ -50,7 +50,7 @@ export function runAgent(db: Db, { model, world, stopOnToolError }: Agent, { eve
         stopWhen: [
             () => escalating,
             isStepCount(8),
-            ({ steps }) => stopOnToolError === true && steps.some(step => step.content.some(part => part.type === "tool-error")),
+            ({ steps }) => steps.some(step => step.content.some(part => part.type === "tool-error")),
         ],
         telemetry: traced("agent"),
         prompt: JSON.stringify({ cases: state.cases.map(withoutTurn), event }, null, 2),

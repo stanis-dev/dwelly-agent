@@ -41,5 +41,3 @@ export function saveUpdatedCase(db: Db, updated: Case, { turnId, rationale }: { 
 }
 
 export const storedCase = (db: Db, caseId: string) => db.select().from(cases).where(eq(cases.id, caseId)).get() ?? null;
-
-export const holdsCase = (db: Db, caseId: string) => storedCase(db, caseId) !== null;

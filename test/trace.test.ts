@@ -5,14 +5,14 @@ import { getTurn } from "../src/db/turns.ts";
 import { traceTurn } from "../src/harness/trace.ts";
 import { openDb, type Db } from "../src/db/client.ts";
 import { evalWorld, fakeWorldApi } from "../src/evals/fake-world-api.ts";
-import type { Event } from "../src/world/schemas.ts";
+import { eventText, type Event } from "../src/world/schemas.ts";
 import { leakReport, tenantEmail } from "./events.ts";
 import { cleanVerdict, guardSays, scriptedModel } from "./scripted-model.ts";
 
 import { turns } from "../src/db/schema.ts";
 const screenedTurn = (db: Db, { event, scenarioId }: { event: Event; scenarioId: string | null }, afterScreen: () => void) =>
     traceTurn(db, { event, scenarioId, model: "gpt-6-luna", system: "s" }, async () => {
-        await screenMessage(event.text, guardSays(cleanVerdict, 0));
+        await screenMessage(eventText(event), guardSays(cleanVerdict, 0));
         afterScreen();
         return "handled";
     });

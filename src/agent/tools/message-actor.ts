@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "../../db/client.ts";
 import type { World } from "../../world/client.ts";
 import { ActorMessage, type Event } from "../../world/schemas.ts";
-import { holdsCase } from "../../db/cases.ts";
+import { storedCase } from "../../db/cases.ts";
 import { saveSentMessage, sentThisTurn } from "../../db/messages.ts";
 import { readState } from "../../db/state.ts";
 import { caseOrders } from "../../db/work-orders.ts";
@@ -31,7 +31,7 @@ const knownActors = (db: Db) =>
     );
 
 async function refusal({ actor_id, case_id }: MessageInput, { world, db, turnId, event }: MessageContext) {
-    if (case_id && !holdsCase(db, case_id)) {
+    if (case_id && !storedCase(db, case_id)) {
         return `The desk holds no case ${case_id}. Pass a case's id from cases, or null.`;
     }
     if (sentThisTurn(db, { turnId, actorId: actor_id })) {

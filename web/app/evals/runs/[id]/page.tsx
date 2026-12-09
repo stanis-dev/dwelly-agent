@@ -6,13 +6,13 @@ import { OutcomeBadge } from "@/components/outcome-badge";
 import { TurnSteps } from "@/components/turn-steps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { api, dayAndTime, turnDurationMs, Turn } from "@/lib/api";
+import { api, dayAndTime, EvalRun, turnDurationMs } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export default async function EvalRunPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const turn = await api(`/evals/runs/${encodeURIComponent(id)}`, Turn);
+    const turn = await api(`/evals/runs/${encodeURIComponent(id)}`, EvalRun);
     if (!turn) {
         notFound();
     }
@@ -39,7 +39,7 @@ export default async function EvalRunPage({ params }: { params: Promise<{ id: st
                     {` · ${turn.model} · prompt ${turn.promptVersion}`}
                 </p>
             </header>
-            <IncomingEvent event={turn.event} />
+            <IncomingEvent event={{ ...turn.event, text: turn.text }} />
             {turn.error && (
                 <Alert variant="destructive">
                     <CircleAlertIcon />

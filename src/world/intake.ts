@@ -50,7 +50,7 @@ export async function pollOnce(db: Db, { world, model, guard }: Intake) {
     const turnId = await handleEvent(db, {
         event,
         scenarioId: null,
-        agent: { model, world, stopOnToolError: true },
+        agent: { model, world },
         guard,
         recordEscalation(decision) {
             db.update(worldEvents).set(decision).where(receipt).run();

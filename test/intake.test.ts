@@ -1,3 +1,4 @@
+import { eventText } from "../src/world/schemas.ts";
 import { execFile } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -80,7 +81,7 @@ it("reopens the same case for a later poll and passes the returned cursor across
     expect(second.writes).toEqual(["POST /actors/act_tenant_1/messages"]);
     expect(JSON.stringify(second.prompts[0])).toContain(opened.id);
     expect(readState(db).cases).toMatchObject([
-        { id: opened.id, messages: [{ body: report.text }, { body: JSON.stringify(followUp.payload) }, { body: "Emma, thanks for letting me know." }] },
+        { id: opened.id, messages: [{ body: eventText(report) }, { body: JSON.stringify(followUp.payload) }, { body: "Emma, thanks for letting me know." }] },
     ]);
     expect(
         db

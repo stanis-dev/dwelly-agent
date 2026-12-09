@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Case, CaseCreate, CasePatch, Event, EventsResponse, isKnownEvent, WorkOrder, WorkOrderCreate } from "../src/world/schemas.ts";
+import { Case, CaseCreate, CasePatch, Event, EventsResponse, eventText, isKnownEvent, WorkOrder, WorkOrderCreate } from "../src/world/schemas.ts";
 
 const message = {
     id: "evt_42",
@@ -13,15 +13,16 @@ const message = {
 };
 
 describe("Event", () => {
-    it("takes a message event, knows its type and lifts the message text out of the payload", () => {
+    it("takes a message event as it comes, knows its type and reads the message text from the payload", () => {
         const event = Event.parse(message);
-        expect(event).toEqual({ ...message, text: message.payload.body });
+        expect(event).toEqual(message);
         expect(isKnownEvent(event)).toBe(true);
+        expect(eventText(event)).toBe(message.payload.body);
     });
 
-    it("falls back to the whole payload as text when it has no body", () => {
+    it("reads the whole payload as text when it has no body", () => {
         const payload = { work_order_id: "wo_7", reason: "Fully booked this week" };
-        expect(Event.parse({ ...message, type: "work_order.declined", payload }).text).toBe(JSON.stringify(payload));
+        expect(eventText(Event.parse({ ...message, type: "work_order.declined", payload }))).toBe(JSON.stringify(payload));
     });
 
     it("takes a type it does not know, and says so", () => {

@@ -13,7 +13,6 @@ const Event = z.object({
     actor: Actor.nullable(),
     occurred_at: z.string(),
     payload: z.record(z.string(), z.unknown()),
-    text: z.string(),
 });
 
 const timing = { startedAt: z.string(), durationMs: z.number() };
@@ -57,6 +56,7 @@ export const Turn = z.object({
     steps: z.array(Step),
 });
 export type Turn = z.infer<typeof Turn>;
+export const EvalRun = Turn.extend({ text: z.string() });
 export const EvalRunHistory = z.object({ runs: z.array(Turn.pick({ id: true, scenarioId: true, startedAt: true, outcome: true })), hasNext: z.boolean() });
 
 export const eventStatuses = ["started", "handled", "flagged", "escalated", "unsupported", "skipped"] as const;
