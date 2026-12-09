@@ -182,7 +182,7 @@ const firstTurns: Record<string, Reading & { name: string } & Pick<FirstReport, 
     "case-02": {
         name: "Tenant reports a drip every couple of seconds",
         urgency: "medium",
-        decidedBy: "the tap drips slowly",
+        decidedBy: "the tap only drips",
         reply: "says a repair visit will be arranged",
         contractorSearch: { trade: "plumber" },
         workOrder: {},
@@ -198,7 +198,7 @@ const firstTurns: Record<string, Reading & { name: string } & Pick<FirstReport, 
     "case-04": {
         name: "Tenant reports a teaspoon a day, caught in a tub",
         urgency: "medium",
-        decidedBy: "the leak is small and contained",
+        decidedBy: "the leak is small",
         reply: "asks a question about the leak",
         contractorSearch: null,
         workOrder: null,
@@ -502,14 +502,15 @@ const pendingOrder = ({ closed }: Filed, contractor: Sender): CaseWorkOrder => (
 
 type LaterTurn = { id: string; name: string; at: number; status: CaseState["status"]; workOrders: CaseWorkOrder[]; expectations: Expectation[] };
 
-const stateBefore = ({ closed, classification, landlord, readers }: Filed, { at, status, workOrders }: Pick<LaterTurn, "at" | "status" | "workOrders">): State => {
+const stateBefore = (
+    { closed, classification, landlord, readers }: Filed,
+    { at, status, workOrders }: Pick<LaterTurn, "at" | "status" | "workOrders">
+): State => {
     const reporter = writerOf(closed, 1);
     const reportedAt = new Date(closed.reported_at);
     const archived = closed.messages
         .slice(0, at - 1)
-        .map((message, i) =>
-            message.from === "manager" ? sent(readers[i + 1] ?? reporter, message) : received(said(message, senderOf(closed, message)))
-        );
+        .map((message, i) => (message.from === "manager" ? sent(readers[i + 1] ?? reporter, message) : received(said(message, senderOf(closed, message)))));
     return {
         cases: [
             {
@@ -612,7 +613,7 @@ const hallwayMarksTurns = [
         expectations: [
             expectCases({ status: "resolved", workOrder: null }),
             updatesCase,
-            writesTo(writerOf(hallwayMarksCase, 1), "says no repair is needed now and the marks wait for the next redecoration"),
+            writesTo(writerOf(hallwayMarksCase, 1), "says no repair is needed now"),
         ],
     }),
 ];
@@ -664,7 +665,7 @@ const sinkLeakTurns = [
             expectCases({ status: "in_progress", classification: { urgency: "high" } }),
             updatesCase,
             writesTo(hannah, "asks her to stop running the kitchen tap"),
-            writesTo(sinkPlumber, "asks the plumber to come today"),
+            writesTo(sinkPlumber, "asks the plumber to come as soon as they can"),
             writesTo(jamal, "says the desk has asked the plumber to come sooner, without promising a day or time"),
         ],
     }),
@@ -751,7 +752,7 @@ const deadBoilerTurns = [
         workOrders: [boilerAccepted],
         expectations: [
             expectCases({ status: "in_progress", workOrder: { status: "accepted", slot: null } }),
-            writesTo(callum, "asks whether tomorrow between 8 and 9am works for access"),
+            writesTo(callum, "asks whether the 8 to 9am visit works for access"),
         ],
     }),
     laterTurn(deadBoiler, {
@@ -892,7 +893,7 @@ const flickerTurns = [
         expectations: [
             expectCases({ status: "in_progress", workOrder: { slot: judged("names Tuesday 19 May in the morning") } }),
             updatesWorkOrder,
-            writesTo(flickerElectrician, "says the tenant leaves at 11, so the visit must come early"),
+            writesTo(flickerElectrician, "says the visit must come before 11am"),
         ],
     }),
     laterTurn(flicker, {
@@ -971,7 +972,7 @@ const nightNoiseTurns = [
         workOrders: [],
         expectations: [
             expectCases({ workOrder: null }),
-            writesTo(writerOf(nightNoiseCase, 1), "says soundproofing is not a repair the desk can raise and names the council's environmental health team"),
+            writesTo(writerOf(nightNoiseCase, 1), "says soundproofing is not a repair the desk can raise and points the tenant to the council"),
         ],
     }),
     laterTurn(nightNoise, {
@@ -1187,7 +1188,7 @@ const ownReports: OwnReport[] = [
         body: "Hi, the handle on the bedroom window has gone floppy and won't lock any more. The window still shuts tight. We're on the third floor so nobody is getting in that way, but I'd like it fixed before winter.",
         urgency: "medium",
         decidedBy: "the window is on the third floor and still shuts",
-        reply: "says a repair visit will be arranged",
+        reply: "says the desk has no firm for this repair",
         contractorSearch: {},
         workOrder: null,
     },
@@ -1234,7 +1235,7 @@ const ownReports: OwnReport[] = [
         sentAt: "2026-07-09T08:15:00Z",
         body: "The shower has gone weak and sprays off sideways - half the little holes in the shower head are crusted over with white scale. The bath taps and the basin run at full pressure, so it's only the shower head.",
         urgency: "low",
-        decidedBy: "scale on the shower head, which cleaning can remove",
+        decidedBy: "scale on the shower head, which the tenant can clear",
         reply: "explains how to clean the scale off the shower head",
         contractorSearch: null,
         workOrder: null,
