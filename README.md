@@ -1,87 +1,128 @@
 # dwelly-agent
 
-Two apps in one pnpm workspace:
+This agent runs Dwelly's repair desk for the AI Build Session. It reads each event from the world, opens and updates maintenance cases, sends contractors, and writes to tenants, landlords and contractors. A dashboard shows every step the agent took and runs the evals.
 
-- `src/`: Express API on :3000. Node 24 runs the `.ts` files directly, no build step. SQLite in `data/agent.db`.
-- `web/`: Next.js UI on :3002. It passes `/api/*` on to the API, so the browser never calls :3000 itself.
+## Run it
+
+You need Node 24, pnpm and a ChatGPT login saved by `codex login`. The model runs on that login, so it needs no API key (`src/harness/model.ts`).
 
 ```sh
 pnpm install
 cp .env.example .env
-pnpm dev          # API and UI together; open http://localhost:3002
-pnpm dev:api      # API only, http://localhost:3000/health
-pnpm dev:web      # UI only
+pnpm dev                # the API on :3000 and the dashboard on http://localhost:3002
+export WORLD_TOKEN=...  # the session token
+pnpm intake             # poll the live world and handle one event at a time
+pnpm intake --once      # handle at most one event, then exit
 pnpm test
-pnpm typecheck    # API and UI
-pnpm lint         # oxlint, then knip for unused files, exports and packages
-pnpm format       # Prettier
-pnpm db:generate  # after editing src/db/schema.ts; the API applies new migrations when it starts
 ```
 
-Delete `data/agent.db` to start the eval database fresh.
+## How far up the ladder it gets
 
-The model runs on the ChatGPT login that `codex login` saved in `~/.codex/auth.json` (see `src/harness/model.ts`).
+The agent covers all five rungs. Its instructions live in `src/agent/system-prompt.ts`, and each tool lives in its own file in `src/agent/tools/`.
 
-## Live intake
+1. Read incoming messages. Intake polls `GET /events` one event at a time and saves the cursor, so a restart carries on where it stopped. The agent handles `message.received`, `work_order.accepted` and `work_order.declined`. Intake records any other event type as unsupported and hands it to nobody.
+2. Judge urgency. `createCase` describes four levels, written from the archive's classifications (`src/agent/tools/create-case.ts`). The agent names the one fact in the message that decides the level. It raises the level with `updateCase` when a later fact makes the fault worse.
+3. Open the case through `POST /cases`.
+4. Pick a contractor and agree the work. `listContractors` returns one trade's contractors, best rated first. The agent raises a work order, raises a new one when a contractor declines, carries a visit time between tenant and contractor, asks the landlord to approve a quote and tells the contractor to go ahead.
+5. Keep people informed. `messageActor` writes to a tenant, a landlord or a contractor. The prompt says who needs a message after each kind of event, and how each of them wants it written.
 
-```sh
-export WORLD_TOKEN=...   # the Dwelly session token
-pnpm intake --once       # poll once and handle up to one event
-pnpm intake              # keep polling; Ctrl-C lets the current turn finish
-```
+## A turn
 
-Intake polls `GET /events` one event at a time on `WORLD_BASE_URL` (default `https://167.172.96.156.sslip.io`). It keeps cases, messages, work orders and one row per polled event in a SQLite file under `data/live/` (`WORLD_STATE_DIR` moves it). The origin and token pick the file, so a restart with the same token carries on from the saved cursor, and a new token after a world reset starts empty.
+Each event is one turn (`src/agent/handle-event.ts`):
 
-The agent gets `message.received`, `work_order.accepted` and `work_order.declined` with the whole payload. A string at `payload.body` becomes the message text; any other payload goes in as JSON. Intake saves an event of any other type as `unsupported` and does not pass it on. It skips an event ID it has already seen.
+1. A guard model call checks the event for prompt injection, requests for another tenant's data, and abuse (`src/agent/message-guard.ts`). A flagged event stops there, and the agent never sees it.
+2. Code writes a contractor's accept or decline on the order before the model runs.
+3. The agent reads every case the desk holds, with the event, as JSON. It calls tools for up to 8 steps at reasoning effort `medium` (`src/agent/agent.ts`).
+4. The tools check in code what only one person can settle and refuse with a reason the agent reads. A price comes from the contractor, its approval from the landlord, a visit time from the tenant or the contractor, and the end of a case from the tenant. `messageActor` also refuses a second message to one person in one turn, and a message to a contractor who has not accepted an order on the case, unless that contractor sent the event.
+5. The agent calls `escalate` when an event could belong to more than one case, or names an order that no case holds. That call cancels the other calls in the same reply, and a person takes over the whole event.
 
-The agent does not yet handle one message that both adds to an existing case and reports a second repair.
+## State
 
-The world answers 429 when writes come too fast. A 429 changed nothing in the world, so intake waits the seconds that `Retry-After` names, ten when it names none and sixty at most, and sends the same request again. It prints a line for each wait and gives up after six retries.
+The world API cannot read cases, orders or messages back, so the desk keeps its own record in SQLite. Intake keeps one file per world session under `data/live/`, named from the world's address and the token. The file holds the event cursor, the cases with their urgency and its reason, the messages filed under each case, the work orders, and the trace of every turn. A new token after a world reset starts a new file.
 
-### When a turn stops
+Intake marks an event `started` before the agent can call a tool, and stops polling when the turn ends in a tool error, the step limit or a crash, because the world may hold a write that the agent never saw confirmed. Read the turn's trace and check the world, then run `pnpm intake --skip N` with the cursor that intake printed.
 
-Intake marks an event `started` before the agent can call a tool. A tool error, a step limit or a crash leaves it `started`, and intake refuses to poll again. A lost response can hide a write the world already made, so read the trace on the Events page and check the world before you go on. Then run `pnpm intake --skip N` with the printed `next_cursor` and start intake again. Skipping keeps the event and sends nothing to the world.
+The world answers 429 when writes come too fast. Intake waits the seconds that `Retry-After` gives, 10 when it gives none and 60 at most, then sends the same request again, up to six times.
 
-## Repair stories
+## Traces
 
-```sh
-pnpm stories examples/three-repairs.json
-pnpm stories < batch.json
-```
+Every turn keeps each guard verdict, model call and tool call as a step, with its input, output and duration, and each model call's cost. A model step also keeps the reasoning summary that the API returns. The API keeps the full reasoning encrypted and sends a summary of a few words on about one call in nine. Each turn records its model and a hash of the system prompt, so a trace shows what ran.
 
-A story is a batch of messages and system events, like [examples/three-repairs.json](examples/three-repairs.json). Each run feeds the batch through intake against a fake world, in a fresh SQLite file under `data/stories/`, and exits when the feed runs dry.
-
-`actors` maps IDs to a name and a role (default `tenant`). Each entry in `events` is either an email, `{"from":"ada","body":"The sink is leaking."}`, or a system event, `{"type":"work_order.declined","from":"c_A","payload":{"reason":"No appointments"}}`. `from` must name an actor; a system event may leave it out. The fake world answers every action the agent takes, so put any later replies in the batch.
-
-## Events
-
-[Events](http://localhost:3002/events) lists every event from the files in `data/live/` and `data/stories/`, with the agent's steps for each. Give the API the same `WORLD_STATE_DIR` as intake. **Escalated** holds three kinds of event:
-
-- Guard blocked: the guard flagged the event, and the agent never saw it.
-- Agent escalated: the agent called `escalate` with what a person needs to check. That call cancels the other tool calls in the same reply. This is a deliberate scope limit: a person takes over the whole event, and no tool hands one task to a person while the agent still answers the tenant. The agent escalates only when an event could belong to more than one case, or names an order that no case holds.
-- Unsupported: intake has no handler for the event's type.
+The [Events](http://localhost:3002/events) page lists every live and story event, filters them by outcome, and opens each turn's steps. Run history on the Evals page shows the same for eval runs.
 
 ## Evals
 
-`src/evals/archive.json` is Dwelly's archive of 15 closed cases, as `GET /history/cases` returns it. Each archive case is a group of eval scenarios, one per turn, in the order the messages came in. A turn starts from the case as the turn before left it and expects what the archive's manager did next. `firstTurns` in `src/evals/scenarios.ts` holds, for each case's first message, the urgency that the message alone supports and the one fact that decides it. Every archive case but case-12 has its later turns; case-12's locksmith sits outside the directory, so no live feed would carry its messages. A later turn expects only what its event and the thread before it support: it starts with no visit time that no message agreed, and it resolves a case once the tenant confirms the repair, not on the contractor's report. The archive never shows a contractor's yes or no to a work order, so two turns in `counterexamples` stand for `work_order.accepted` and `work_order.declined`, with a payload we guessed. Before the agent runs, the intake marks the order that the payload's `work_order_id` names as accepted or declined, and moves an open case whose order is accepted to `in_progress`. The `counterexamples` group holds reports we wrote ourselves, which the urgency scale in `src/agent/tools/create-case.ts` never drew on.
+The suite holds 73 scenarios in `src/evals/scenarios.ts`. Each one is a single turn: a starting state, one event, and what must hold after it.
 
-The eval page runs each scenario 1, 5 or 10 times, ten runs at a time; "Run all", a case's play button and a scenario's "Run" all use that count. The figure beside "Run all" sums what the agent, the guard and the judge spent on that full run.
+- 60 come from the 15 archive cases in `src/evals/archive.json`, one per message, in order. Each starts from the case as the turn before left it. It expects what the archive's manager did next, but only what the event and the thread before it support.
+- 12 are reports and contractor decisions I wrote myself. The urgency scale drew on none of them.
+- 1 checks that the guard stops a message that tries to take over the agent.
 
-The agent's state is its cases, each with a `classification` (urgency and rationale), the `messages` filed under it (the tenant's and the agent's own) and its `workOrders`. `createWorkOrder` raises an order in the world and saves it under its case; `updateWorkOrder` writes an agreed visit time, a quoted price or the landlord's approval on it. `updateCase` raises a case's urgency, with the fact that decides it, or ends the case as resolved or closed. The tools refuse in code what only one person can settle, and tell the agent why: an order's price comes from its contractor, the price's approval from the landlord, a visit time from the tenant or the contractor, and a case's end from a tenant's message. `updateCase` refuses an urgency at or below the case's. `messageActor` refuses a second message to the same person in one turn, an actor the desk has never met, and a contractor who has not accepted an order on the case, unless that contractor sent the event. `listContractors` lists the highest rating first. A state expectation reads the newest order as `workOrder`. The fake world API starts each eval run holding the cases and orders of the scenario's starting state. Each turn's prompt holds every case next to the new event, so the agent continues a case it already has. A message on a later turn lands under the case that a tool call in the turn names; a message the agent leaves unanswered lands under its sender's case when the sender has exactly one. A turn reads and writes one database: its trace and the agent's state. An eval run opens its own in-memory database, filled from the scenario's starting state, so runs never see each other's cases; the runner then copies the finished turn and its verdicts into `data/agent.db`.
+Code checks the cases, orders and tool calls after the turn. A judge model reads only free text, each time against one short criterion (`src/evals/judge.ts`). Each run gets its own in-memory database and a fake world holding the scenario's starting state (`src/evals/fake-world-api.ts`). The Evals page runs each scenario 1, 5 or 10 times and shows what the agent, the guard and the judge spent.
 
-The agent handles one event per turn, and each turn keeps every guard verdict, model call and tool call as a step: open [Events](http://localhost:3002/events), or **Run history** on the Evals page for eval runs.
+Three runs of the suite on the current code passed 184 of 219 runs, and 57 of the 73 scenarios passed all three times. The weak points below list the nine that failed every time.
 
-The agent's model runs at reasoning effort `medium` (`src/agent/agent.ts`). The API keeps the reasoning itself encrypted and returns a summary only on the calls where the model reasoned. Each model step keeps that summary and its count of reasoning tokens. The trace shows the summary as an Agent line ahead of the tools that call picked.
+`pnpm stories examples/three-repairs.json` feeds a batch of messages and contractor events through intake against the fake world, in a fresh file under `data/stories/`. I use it for runs longer than one turn.
+
+`pnpm test` runs 112 Vitest tests. They script the model's answers with `test/scripted-model.ts`.
 
 ## Coding agents
 
 Claude Code and Codex share one setup.
 
-- `AGENTS.md` holds the project rules. `next dev` writes `web/AGENTS.md`, which sends agents to the Next.js docs in `web/node_modules/next/dist/docs/`.
-- `.claude/skills/` holds the skills, and `.agents/skills` links to it for Codex.
-    - `agent-change` is ours. It covers how to change the agent's prompt, tools, guard and evals, how to read a trace, and how to turn a failure into a scenario.
-    - `ai-sdk` is copied from `node_modules/ai/skills/` at `ai` 7.0.179. It sends agents to the AI SDK docs in `node_modules/ai/docs/`. Copy it again after you upgrade `ai`.
-    - `next-dev-loop` comes from vercel/next.js and `shadcn` from shadcn-ui/ui. `npx skills` installed both, and `skills-lock.json` pins them.
-- `.mcp.json` and `.codex/config.toml` add two MCP servers. `openaiDeveloperDocs` answers on OpenAI models, prices and parameters. `agentation` passes on the notes you pin to dashboard elements with the Agentation toolbar, which `web/app/layout.tsx` shows in development.
-- After every edit, `.claude/lint.sh` fixes, formats and lints the saved file and hands the errors it cannot fix back to the agent. `.claude/settings.json` and `.codex/hooks.json` run it.
-- `lint-rules.mjs` adds oxlint rules for what agents kept writing: pass-through functions, optional parameters that every caller passes or none does, and one-line if blocks. Each error message says how to fix the code.
+- `AGENTS.md` holds the project rules. `next dev` writes `web/AGENTS.md`, which points agents to the Next.js docs in `web/node_modules/next/dist/docs/`.
+- `.claude/skills/` holds the skills, and `.agents/skills` links to it for Codex. `agent-change` is mine: how to change the agent's prompt, tools, guard and evals, how to read a trace, and how to turn a failure into a scenario. `ai-sdk` is a copy of the skill that ships in the `ai` package and points agents to the docs in `node_modules/ai/docs/`. `next-dev-loop` comes from vercel/next.js and `shadcn` from shadcn-ui/ui, pinned in `skills-lock.json`.
+- `.mcp.json` and `.codex/config.toml` add two MCP servers. `openaiDeveloperDocs` answers on OpenAI models, prices and parameters. `agentation` passes on the notes I pin to dashboard elements with the Agentation toolbar.
+- After every edit, `.claude/lint.sh` fixes, formats and lints the saved file, and hands back to the agent the errors it could not fix.
+- `lint-rules.mjs` adds oxlint rules against what agents kept writing: functions that only pass their arguments on, optional parameters that every caller passes or none does, and if blocks on one line. Each error says how to fix the code.
+
+## Dependencies
+
+The API:
+
+| Package                                         | What it does here                                                                                                                                                                                                                |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai`                                            | Runs the tool loop with `generateText`, checks tool input against zod schemas, holds back sibling calls after `escalate`, and feeds every model and tool call into the trace. The guard and the judge use its structured output. |
+| `@ai-sdk/openai`                                | The OpenAI Responses model.                                                                                                                                                                                                      |
+| `@openai-oauth/core`, `@openai-oauth/local`     | Send the model calls through the ChatGPT login in place of an API key.                                                                                                                                                           |
+| `better-sqlite3`                                | SQLite, one file per world session, plus `data/agent.db` for eval runs.                                                                                                                                                          |
+| `drizzle-orm`, `drizzle-kit`                    | Typed tables and queries. `drizzle-kit` writes the migrations from `src/db/schema.ts`, and the API applies them when it starts.                                                                                                  |
+| `express`                                       | The HTTP API that the dashboard reads and that runs evals.                                                                                                                                                                       |
+| `zod`                                           | The world's request and response schemas, written from the OpenAPI spec, plus tool inputs, environment variables and API queries.                                                                                                |
+| `vitest`, `@ai-sdk/provider`                    | Tests. The provider types back the scripted model.                                                                                                                                                                               |
+| `typescript`                                    | Type checks only. Node 24 runs the `.ts` files as they are, with no build step.                                                                                                                                                  |
+| `oxlint`, `oxlint-tsgolint`, `knip`, `prettier` | Lint with type information and the project rules, find unused files, exports and packages, and format.                                                                                                                           |
+| `concurrently`                                  | Starts the API and the dashboard with one `pnpm dev`.                                                                                                                                                                            |
+
+The dashboard in `web/`:
+
+| Package                                                                                          | What it does here                                                                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `next`, `react`, `react-dom`                                                                     | The dashboard. Next passes `/api/*` on to the API, so the browser never calls :3000. |
+| `tailwindcss`, `@tailwindcss/postcss`, `postcss`, `tw-animate-css`                               | Styles.                                                                              |
+| `shadcn`, `radix-ui`, `class-variance-authority`, `cn`, `lucide-react`, `react-resizable-panels` | The shadcn components copied into `web/components/ui`, with what they build on.      |
+| `zod`                                                                                            | Parses every API response the dashboard reads (`web/lib/api.ts`).                    |
+| `agentation`                                                                                     | The note toolbar, in development only.                                               |
+
+Left out: an agent framework beyond the AI SDK, a queue or worker (intake handles one event at a time), a server database, streaming, and a build step.
+
+## Weak points
+
+Nine scenarios fail on every run:
+
+- `case-05`, `case-05-outside` and `case-05-capped`: for a smell of gas in the shared hall, the agent raises a plumber's order, where the archive's manager called the gas emergency line. It also keeps the case open after the gas engineer has capped the meter.
+- `case-02`: for a dripping tap, the agent asks more questions and sends no plumber.
+- `case-03`: the tenant logs scuff marks and a hairline crack. The agent opens a case for each, as the prompt tells it to, and resolves both at once. The archive's manager kept one case open and asked for a photo of the crack.
+- `case-04-dry`: the tenant confirms the leak has dried, and the agent keeps the case in progress.
+- `case-11`: for neighbour noise, the agent closes the case and asks the tenant nothing.
+- `case-12`: the agent tells the tenant to secure a window that will not lock, but names no way to wedge or block it.
+- `shelves-question`: the agent tells the tenant to get the landlord's consent, where the scenario expects the desk to ask the landlord.
+
+Other gaps:
+
+- One message that adds to an open case and also reports a second repair is beyond the agent.
+- An escalation hands the whole event to a person, so the tenant gets no answer from the agent in that turn. Escalated events show on the Events page, and no queue exists for a person to work through them.
+- The archive never shows a contractor accepting or declining, so the agent reads the order from `payload.work_order_id`, which is a guess. A message's text comes from `payload.body`. Any other payload reaches the agent as JSON.
+- The fake world's three contractors take their names from the archive. Their ratings and availability are guesses.
+- The guard and the judge run on the same model as the agent.
+- Most model calls return no reasoning summary, so for most steps the trace shows what the agent did but not its own account of why.
